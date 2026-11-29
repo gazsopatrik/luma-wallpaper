@@ -130,7 +130,7 @@ export class WorldRenderer {
     const m=item.material;
     Object.assign(m,{metalness:d.metalness,roughness:d.roughness,emissiveIntensity:d.emissive_intensity,wireframe:d.wireframe||(d.type==='model'&&!d.asset)});
     m.color.set(d.color);m.emissive.set(d.emissive);
-    item.root.traverse(node=>{if(node.isMesh){node.castShadow=d.cast_shadow;node.receiveShadow=d.receive_shadow;for(const material of(Array.isArray(node.material)?node.material:[node.material]))if(!item.originalOpacity.has(material))item.originalOpacity.set(material,material.opacity);}});
+    item.root.traverse(node=>{if(node.isMesh){node.castShadow=d.cast_shadow;node.receiveShadow=d.receive_shadow;for(const material of(Array.isArray(node.material)?node.material:[node.material]))if(!item.originalOpacity.has(material))item.originalOpacity.set(material,{opacity:material.opacity,transparent:material.transparent,depthWrite:material.depthWrite});}});
     if(item.mixer&&item.clipIndex!==d.animation_clip){
       item.mixer.stopAllAction();item.clipIndex=d.animation_clip;
       if(d.animation_clip>=0&&item.clips[d.animation_clip])item.mixer.clipAction(item.clips[d.animation_clip]).play();
@@ -169,7 +169,8 @@ export class WorldRenderer {
       // Selected objects show their base pose while editing so gizmo changes do not bake procedural motion into the document.
       if(editingSelected){item.root.position.fromArray(d.position);item.root.rotation.set(...d.rotation.map(radians));item.root.scale.fromArray(d.scale);}
       const opacity=track(d.keyframes,'opacity',d.opacity,loopTime);
-      for(const [material,base]of item.originalOpacity){const alpha=base*opacity;if(material.transparent!==(alpha<1)){material.transparent=alpha<1;material.needsUpdate=true;}material.opacity=alpha;material.depthWrite=alpha>=1;}
+      // Fade on top of each material's own blending: alpha-blended GLB materials (foliage, glass, hair) stay transparent at full object opacity.
+      for(const [material,base]of item.originalOpacity){const alpha=base.opacity*opacity,transparent=base.transparent||opacity<1;if(material.transparent!==transparent){material.transparent=transparent;material.needsUpdate=true;}material.opacity=alpha;material.depthWrite=opacity<1?false:base.depthWrite;}
       item.mixer?.setTime(time*d.animation_speed);
     }
     this.stage.updateMatrixWorld(true);

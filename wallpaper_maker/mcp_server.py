@@ -104,9 +104,10 @@ def apply_wallpaper(scene_id: str, monitor: str = "all") -> dict:
 
 
 @server.tool()
-def set_playback(paused: bool, fps: int = 30) -> dict:
-    """Pause/resume desktop animation and choose 15, 30, or 60 frames per second."""
-    return Store().update_settings({"paused": paused, "fps": fps}).model_dump()
+def set_playback(paused: bool, fps: int | None = None) -> dict:
+    """Pause/resume desktop animation and optionally choose 15, 30, or 60 frames per second. Omit fps to keep the current frame rate."""
+    patch = {"paused": paused} | ({"fps": fps} if fps is not None else {})
+    return Store().update_settings(patch).model_dump()
 
 
 @server.tool()

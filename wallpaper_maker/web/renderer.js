@@ -63,8 +63,13 @@ class SceneRenderer {
   frame(now) {
     if (this.disposed) return;
     this.raf = requestAnimationFrame(this.frame);
-    if (now - this.last < 1000 / this.fps) return;
-    const dt = Math.min((now - (this.last || now)) / 1000, .15); this.last = now;
+    // rAF timestamps jitter around the display refresh; a strict comparison
+    // drops alternate frames (60 fps ran at ~40). Allow a 2 ms tolerance and
+    // keep the remainder so the average rate matches the setting.
+    const interval = 1000 / this.fps, elapsed = now - this.last;
+    if (this.last && elapsed < interval - 2) return;
+    const dt = Math.min((this.last ? elapsed : 0) / 1000, .15);
+    this.last = this.last && elapsed < interval * 2 ? now - Math.max(0, elapsed - interval) : now;
     if (this.playing) { this.time += dt; this.draw(); this.onTime?.(this.time % (this.scene?.duration || 20)); }
   }
   dispose() {
@@ -133,7 +138,8 @@ class SceneRenderer {
       for (let i=0;i<l.count;i++) {
         const rand = n => {const x=Math.sin((i+1)*n)*43758.5453; return x-Math.floor(x);};
         const x=((rand(127.1)*w + Math.sin(t*.16+i)*30 + w*2) % w)-w/2;
-        const y=((rand(311.7)*h - t*(2+rand(53.4)*8) + h*1000)%h)-h/2;
+        // Positive modulo: the old "+ h*1000" offset went negative after a day or two of uptime and particles vanished.
+        const y=(((rand(311.7)*h - t*(2+rand(53.4)*8)) % h + h) % h)-h/2;
         const radius=l.size*(.3+rand(74.7)*.7);
         c.globalAlpha=opacity*(.35+.65*(.5+.5*Math.sin(t*.7+i)));
         c.fillStyle=l.color; c.beginPath();c.arc(x,y,radius,0,Math.PI*2);c.fill();

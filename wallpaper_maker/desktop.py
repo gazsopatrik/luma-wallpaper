@@ -231,12 +231,25 @@ def fullscreen_active() -> bool:
         return False
 
 
-def on_battery() -> bool:
-    if IS_MAC:
-        return _mac_on_battery()
-    for supply in Path("/sys/class/power_supply").glob("*"):
+def on_battery(root: Path | None = None) -> bool:
+    """True when running on system battery power, ignoring peripheral batteries.
+
+    On Linux, wireless mice, keyboards, and game pads also appear as batteries;
+    the kernel marks them scope=Device, and they must not pause a desktop PC.
+    An explicit sysfs root always uses the Linux logic (tests run it on macOS too).
+    """
+    if root is None:
+        if IS_MAC:
+            return _mac_on_battery()
+        root = Path("/sys/class/power_supply")
+    for supply in root.glob("*"):
         try:
-            if (supply / "type").read_text().strip() == "Battery" and (supply / "status").read_text().strip() == "Discharging":
+            if (supply / "type").read_text().strip() != "Battery":
+                continue
+            scope = supply / "scope"
+            if scope.exists() and scope.read_text().strip() == "Device":
+                continue
+            if (supply / "status").read_text().strip() == "Discharging":
                 return True
         except OSError:
             pass

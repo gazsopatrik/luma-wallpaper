@@ -135,15 +135,15 @@ $('#nav-settings').onclick=()=>{
   $('#stop-desktop').onclick=async()=>{await call('settings',{patch:{assignments:{}}});$('#modal').close();toast('Live wallpapers stopped');};
 };
 $('#nav-library').onclick=()=>{$('#modal').close();window.scrollTo({top:0,behavior:'smooth'});};
-document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();save();}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!['INPUT','TEXTAREA'].includes(document.activeElement.tagName)){e.preventDefault();$(e.shiftKey?'#redo':'#undo').click();}});
+document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();/* commit a field still being typed: its change event only fires on blur */document.activeElement?.blur?.();save();}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!['INPUT','TEXTAREA'].includes(document.activeElement.tagName)){e.preventDefault();$(e.shiftKey?'#redo':'#undo').click();}});
 let drag=null;
 function previewRect(){
   const rect=$('#preview').getBoundingClientRect(), ratio=scene.width/scene.height;
   const width=Math.min(rect.width,rect.height*ratio), height=width/ratio;
   return {left:rect.left+(rect.width-width)/2,top:rect.top+(rect.height-height)/2,width,height};
 }
-$('#preview').addEventListener('pointerdown',e=>{const l=scene.layers.find(l=>l.id===selected);if((scene.world&&worldEditor.active)||!l||l.locked)return;const rect=previewRect();if(e.clientX<rect.left||e.clientX>rect.left+rect.width||e.clientY<rect.top||e.clientY>rect.top+rect.height)return;checkpoint();drag={id:l.id,px:e.clientX,py:e.clientY,x:l.x,y:l.y};$('#preview').setPointerCapture(e.pointerId);});
-$('#preview').addEventListener('pointermove',e=>{const rect=previewRect();renderer.pointer=state.settings.mouse_parallax===false?{x:0,y:0}:{x:(e.clientX-rect.left)/rect.width*2-1,y:(e.clientY-rect.top)/rect.height*2-1};if(drag){const l=scene.layers.find(l=>l.id===drag.id);l.x=Math.max(-200,Math.min(300,drag.x+(e.clientX-drag.px)/rect.width*100));l.y=Math.max(-200,Math.min(300,drag.y+(e.clientY-drag.py)/rect.height*100));changed();}else if(!renderer.playing)renderer.draw();});
+$('#preview').addEventListener('pointerdown',e=>{const l=scene.layers.find(l=>l.id===selected);if((scene.world&&worldEditor.active)||!l||l.locked)return;const rect=previewRect();if(e.clientX<rect.left||e.clientX>rect.left+rect.width||e.clientY<rect.top||e.clientY>rect.top+rect.height)return;drag={id:l.id,px:e.clientX,py:e.clientY,x:l.x,y:l.y,moved:false};$('#preview').setPointerCapture(e.pointerId);});
+$('#preview').addEventListener('pointermove',e=>{const rect=previewRect();renderer.pointer=state.settings.mouse_parallax===false?{x:0,y:0}:{x:(e.clientX-rect.left)/rect.width*2-1,y:(e.clientY-rect.top)/rect.height*2-1};if(drag){/* checkpoint on the first movement, so a plain click keeps the redo history */if(!drag.moved){checkpoint();drag.moved=true;}const l=scene.layers.find(l=>l.id===drag.id);l.x=Math.max(-200,Math.min(300,drag.x+(e.clientX-drag.px)/rect.width*100));l.y=Math.max(-200,Math.min(300,drag.y+(e.clientY-drag.py)/rect.height*100));changed();}else if(!renderer.playing)renderer.draw();});
 $('#preview').addEventListener('pointerup',()=>{if(drag){drag=null;renderProperties();refreshHistory();}});
 $('#preview').addEventListener('pointercancel',()=>{drag=null;});
 async function poll(){

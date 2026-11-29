@@ -18,8 +18,14 @@ def validate_glb(data: bytes) -> dict:
         document = json.loads(data[20:20+length], parse_constant=invalid_constant)
     except (UnicodeError, json.JSONDecodeError) as exc:
         raise ValueError("Invalid GLB JSON") from exc
-    if not isinstance(document, dict) or document.get("asset", {}).get("version") != "2.0":
+    if not isinstance(document, dict) or not isinstance(document.get("asset"), dict) or document["asset"].get("version") != "2.0":
         raise ValueError("Model must use glTF 2.0")
+    for key in ("buffers", "nodes", "images", "accessors", "animations", "extensionsUsed"):
+        if not isinstance(document.get(key, []), list):
+            raise ValueError(f"Invalid GLB JSON: {key} must be a list")
+    for key in ("buffers", "accessors", "animations"):
+        if not all(isinstance(item, dict) for item in document.get(key, [])):
+            raise ValueError(f"Invalid GLB JSON: {key} entries must be objects")
     offset, binary_length = 20 + length, 0
     while offset < total:
         if offset + 8 > total:
