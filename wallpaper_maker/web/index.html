@@ -1,12 +1,176 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self' file: qrc:; script-src 'self' file: qrc:; style-src 'self' 'unsafe-inline'; img-src file: data: blob:; media-src file:; connect-src file: data: blob:"><title>Luma · Wallpaper Studio</title><link rel="stylesheet" href="style.css"></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self' file: qrc:; script-src 'self' file: qrc:; style-src 'self' 'unsafe-inline'; img-src file: data: blob:; media-src file:; connect-src file: data: blob:"><title>Luma · Wallpaper Studio</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="workspace.css"></head>
 <body>
-<aside class="rail"><div class="brand"><span class="brand-icon">◈</span><div>Luma<small>WALLPAPER STUDIO</small></div></div><div class="rail-label">WORKSPACE</div><button class="nav active" id="nav-library"><span>▦</span> My wallpapers <b id="scene-count">4</b></button><button class="nav" id="nav-agent"><span>⌘</span> AI connection <i class="dot"></i></button><button class="nav" id="nav-settings"><span>⚙</span> Preferences</button><div class="rail-note"><span class="tiny-star">✦</span><h3>A desktop that feels alive.</h3><p>Make a little atmosphere.<br>Make it yours.</p></div><div class="system"><i class="dot"></i><div id="system-label">Detecting desktop…</div></div><div class="version">LUMA / 0.2.0 <span>LOCAL FIRST</span></div></aside>
-<main><header><div><div class="eyebrow">YOUR SPACE, IN MOTION</div><h1>My wallpapers<span id="header-dot">.</span></h1></div><div class="header-actions"><button id="import-scene">↥ Import</button><button id="new-3d-scene">◇ New 3D scene</button><button class="primary" id="new-scene">＋ New scene</button></div></header>
-<section class="library"><div class="section-title"><span>THE COLLECTION <b id="collection-count">04</b></span><label class="search"><span>⌕</span><input id="search" placeholder="Find a wallpaper…" aria-label="Search wallpapers"></label></div><div id="cards" class="cards"></div></section>
-<section class="studio"><div class="studio-heading"><div><span class="eyebrow">SCENE BUILDER</span><input id="scene-name" aria-label="Scene name" maxlength="100"></div><div class="studio-actions"><span id="save-state">All changes saved</span><button id="undo" title="Undo (Ctrl+Z)">↶</button><button id="redo" title="Redo (Ctrl+Shift+Z)">↷</button><button id="save-scene">Save</button><button id="scene-menu" title="Scene actions">•••</button></div></div>
-<div class="workbench"><div class="stage-column"><div class="stage-toolbar"><span><i class="dot"></i> LIVE PREVIEW</span><div id="world-toolbar" hidden><button data-mode="translate" title="Move">↔</button><button data-mode="rotate" title="Rotate">↻</button><button data-mode="scale" title="Scale">⤢</button><button id="world-camera" title="Camera, lighting and atmosphere">Camera & world</button></div><span id="dimensions">1920 × 1080</span><button id="fullscreen-preview" title="Full screen preview">⛶</button></div><div class="canvas-wrap"><canvas id="preview" width="1280" height="720"></canvas><div class="canvas-tag"><span>◈</span> <span id="preview-name">Northern lights</span></div></div><div class="transport"><button id="play" title="Pause preview">Ⅱ</button><span id="time">00:00</span><input type="range" id="scrub" min="0" max="20" step="0.01" value="0" aria-label="Timeline"><span id="duration-label">00:20</span><span class="loop">↻ LOOP</span></div><div class="apply-bar"><div><span class="monitor-icon">▱</span><select id="monitor" aria-label="Target monitor"><option value="all">Repeat on all displays</option><option value="span">Span all displays</option></select></div><button id="apply" class="primary">Set as wallpaper <span>↗</span></button></div></div>
-<aside class="inspector"><div id="world-tabs" hidden><button id="tab-world">3D objects</button><button id="tab-overlays">2D overlays</button></div><div class="inspector-title"><span id="inspector-heading">Layers</span> <button id="add-layer" title="Add layer">＋</button></div><div id="layers"></div><div class="properties-title"><span>PROPERTIES</span><span id="layer-kind"></span></div><div id="properties"></div></aside></div></section>
-<footer><span><i class="dot"></i> <span id="footer-status">Ready to create</span></span><span>Built for your desktop <span class="footer-mark">✦</span></span></footer></main>
-<div id="toast" role="status"></div><dialog id="modal"><div class="modal-head"><h2 id="modal-title"></h2><button id="modal-close" aria-label="Close">×</button></div><div id="modal-body"></div></dialog>
+<aside class="rail">
+  <div class="brand"><span class="brand-icon" aria-hidden="true">◈</span><div>Luma<small>WALLPAPER STUDIO</small></div></div>
+  <nav aria-label="Workspace">
+    <button class="nav active" type="button" id="nav-library" data-page="library" aria-controls="page-library" aria-current="page"><span aria-hidden="true">▦</span> My wallpapers</button>
+    <button class="nav" type="button" id="nav-editor" data-page="editor" aria-controls="page-editor"><span aria-hidden="true">◇</span> Editor</button>
+    <button class="nav" type="button" id="nav-community" data-page="community" aria-controls="page-community"><span aria-hidden="true">◎</span> Community</button>
+  </nav>
+  <div class="rail-bottom">
+    <button class="nav" type="button" id="nav-settings"><span aria-hidden="true">⚙</span> Preferences</button>
+    <div class="system"><i class="dot" aria-hidden="true"></i><div id="system-label">Detecting desktop…</div></div>
+  </div>
+</aside>
+<main>
+  <section id="page-library" class="workspace-page" aria-labelledby="library-title">
+    <header class="page-heading">
+      <h1 id="library-title" tabindex="-1">My wallpapers</h1>
+      <div class="header-actions">
+        <button id="import-scene" type="button">Import</button>
+        <button id="new-3d-scene" type="button">New 3D scene</button>
+        <button class="primary" id="new-scene" type="button">New scene</button>
+      </div>
+    </header>
+    <div class="desktop-summary">
+      <div class="desktop-glyph" aria-hidden="true">▱</div>
+      <div class="desktop-summary-text">
+        <h2>On your desktop</h2>
+        <p id="desktop-wallpaper">No wallpaper applied</p>
+      </div>
+      <button id="edit-live-wallpaper" type="button" hidden>Edit wallpaper</button>
+    </div>
+    <section class="library" aria-labelledby="collection-title">
+      <div class="section-title">
+        <h2 id="collection-title">Collection <b id="collection-count"></b></h2>
+        <label class="search"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Search wallpapers" aria-label="Search wallpapers"></label>
+      </div>
+      <div id="cards" class="cards"></div>
+    </section>
+  </section>
+
+  <section id="page-editor" class="workspace-page" aria-labelledby="editor-title" hidden>
+    <header class="page-heading">
+      <h1 id="editor-title" tabindex="-1">Editor</h1>
+      <label class="editor-scene-picker">Open scene <select id="editor-scene"></select></label>
+    </header>
+    <section class="studio" aria-label="Scene builder">
+      <div class="studio-heading">
+        <div class="document-title"><input id="scene-name" aria-label="Scene name" maxlength="100"><span id="save-state" role="status">All changes saved</span></div>
+        <div class="studio-actions">
+          <button id="undo" type="button" title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
+          <button id="redo" type="button" title="Redo (Ctrl+Shift+Z)" aria-label="Redo">↷</button>
+          <button id="save-scene" type="button">Save</button>
+          <button id="scene-menu" type="button" aria-label="Scene options" title="Scene options">•••</button>
+          <button id="editor-shortcuts" type="button" aria-label="Editor shortcuts" title="Editor shortcuts">?</button>
+        </div>
+      </div>
+      <div class="edit-workspace">
+        <div class="edit-tools" role="group" aria-label="Canvas tools">
+          <button type="button" data-tool="move" aria-pressed="true" title="Move (V)" aria-label="Move (V)"><span aria-hidden="true">✥</span><small>Move</small></button>
+          <button type="button" data-tool="transform" aria-pressed="false" title="Transform (T)" aria-label="Transform (T)"><span aria-hidden="true">⌗</span><small>Transform</small></button>
+          <button type="button" data-tool="hand" aria-pressed="false" title="Hand (H or hold Space)" aria-label="Hand (H or hold Space)"><span aria-hidden="true">✋︎</span><small>Hand</small></button>
+          <button type="button" data-tool="zoom" aria-pressed="false" title="Zoom (Z)" aria-label="Zoom (Z)"><span aria-hidden="true">⌕</span><small>Zoom</small></button>
+          <button type="button" data-tool="sample" aria-pressed="false" title="Sample color (I)" aria-label="Sample color (I)"><span aria-hidden="true">◉</span><small>Sample</small></button>
+          <button type="button" id="tool-add" title="Add layer or object" aria-label="Add layer or object"><span aria-hidden="true">＋</span><small>Add</small></button>
+        </div>
+        <div class="edit-center">
+          <div class="edit-options">
+            <span id="tool-name">Move</span>
+            <label id="auto-select-option"><input type="checkbox" id="auto-select"> Auto-select</label>
+            <label id="snap-option"><input type="checkbox" id="snap-layer" checked> Snap</label>
+            <label><input type="checkbox" id="show-grid"> Grid</label>
+            <div id="world-toolbar" hidden><button type="button" data-mode="translate" title="Move">↔</button><button type="button" data-mode="rotate" title="Rotate">↻</button><button type="button" data-mode="scale" title="Scale">⤢</button><button type="button" id="world-camera">Camera & world</button></div>
+          </div>
+          <div class="canvas-wrap" id="editor-viewport" tabindex="0" aria-label="Scene canvas">
+            <div id="scene-surface">
+              <canvas id="preview" width="1280" height="720" aria-label="Live scene preview"></canvas>
+              <div id="canvas-grid" aria-hidden="true" hidden></div>
+              <div id="selection-frame" aria-hidden="true" hidden>
+                <span class="selection-pivot"></span>
+                <button type="button" tabindex="-1" data-handle="rotate" title="Rotate layer"></button>
+                <button type="button" tabindex="-1" data-handle="nw" title="Scale layer"></button>
+                <button type="button" tabindex="-1" data-handle="ne" title="Scale layer"></button>
+                <button type="button" tabindex="-1" data-handle="sw" title="Scale layer"></button>
+                <button type="button" tabindex="-1" data-handle="se" title="Scale layer"></button>
+              </div>
+              <div id="guide-x" class="canvas-guide" hidden></div>
+              <div id="guide-y" class="canvas-guide" hidden></div>
+            </div>
+          </div>
+          <div class="canvas-status">
+            <span id="dimensions">1920 × 1080</span>
+            <span id="canvas-coordinates" aria-hidden="true"></span>
+            <span id="sampled-color" hidden><i></i><code></code></span>
+            <div class="view-controls" role="group" aria-label="Canvas view controls">
+              <button id="zoom-out" type="button" title="Zoom out" aria-label="Zoom out">−</button>
+              <output id="zoom-level" aria-label="Zoom"></output>
+              <button id="zoom-in" type="button" title="Zoom in" aria-label="Zoom in">＋</button>
+              <button id="zoom-fit" type="button" title="Fit canvas (0)">Fit</button>
+              <button id="zoom-actual" type="button" title="Actual size (1)">100%</button>
+              <button id="fullscreen-preview" type="button" title="Full screen preview" aria-label="Full screen preview">⛶</button>
+            </div>
+          </div>
+        </div>
+        <aside class="inspector" aria-label="Editing panels">
+          <div class="dock-tabs" role="group" aria-label="Inspector panels">
+            <button type="button" data-dock="layers" aria-pressed="true" aria-controls="layer-dock">Layers</button>
+            <button type="button" data-dock="history" aria-pressed="false" aria-controls="history-dock">History</button>
+          </div>
+          <div id="layer-dock">
+            <div id="world-tabs" hidden><button id="tab-world" type="button">3D objects</button><button id="tab-overlays" type="button">2D overlays</button></div>
+            <div class="inspector-title"><span id="inspector-heading">Layers</span><input id="layer-search" type="search" placeholder="Filter" aria-label="Filter layers"><button id="add-layer" type="button" title="Add layer" aria-label="Add layer">＋</button></div>
+            <div id="layers"></div>
+            <div class="layer-dock-actions" role="group" aria-label="Layer actions">
+              <button id="panel-layer-up" type="button" title="Bring forward" aria-label="Bring forward">↑</button>
+              <button id="panel-layer-down" type="button" title="Send backward" aria-label="Send backward">↓</button>
+              <button id="panel-layer-copy" type="button" title="Duplicate layer" aria-label="Duplicate layer">Duplicate</button>
+              <button id="panel-layer-delete" type="button" title="Delete layer" aria-label="Delete layer">Delete</button>
+            </div>
+          </div>
+          <div id="history-dock" hidden><ol id="history-list" aria-label="Scene edit history"></ol></div>
+          <div class="properties-title"><span>Properties</span><span id="layer-kind"></span></div>
+          <div id="properties"></div>
+        </aside>
+      </div>
+      <div class="edit-timeline">
+        <div class="timeline-top">
+          <strong>Timeline</strong>
+          <button id="timeline-start" type="button" title="Go to beginning" aria-label="Go to beginning">|◀</button>
+          <button id="play" type="button" title="Pause preview" aria-label="Pause preview">Ⅱ</button>
+          <span id="time">00:00</span><span class="timeline-separator">/</span><span id="duration-label">00:20</span>
+          <span id="timeline-target"></span>
+          <button id="timeline-keyframes" type="button">Keyframes</button>
+        </div>
+        <div id="timeline-ruler">
+          <div id="timeline-ticks" aria-hidden="true"></div>
+          <input type="range" id="scrub" min="0" max="20" step="0.01" value="0" aria-label="Timeline playhead">
+          <div id="timeline-marks" aria-label="Keyframe times"></div>
+        </div>
+      </div>
+      <div class="apply-bar">
+        <div><span class="monitor-icon" aria-hidden="true">▱</span><select id="monitor" aria-label="Target monitor"><option value="all">Repeat on all displays</option><option value="span">Span all displays</option></select></div>
+        <button id="apply" class="primary" type="button">Set as wallpaper</button>
+      </div>
+    </section>
+  </section>
+
+  <section id="page-community" class="workspace-page" aria-labelledby="community-title" hidden>
+    <header class="page-heading">
+      <h1 id="community-title" tabindex="-1">Community</h1>
+    </header>
+    <div class="community-intro">
+      <h2>Discover and share wallpapers</h2>
+      <p>Community uploads and downloads are planned. You can already share editable wallpaper files with other Luma users.</p>
+    </div>
+    <div class="community-actions">
+      <article>
+        <span class="community-glyph" aria-hidden="true">↓</span>
+        <h2>Import a wallpaper</h2>
+        <p>Open a .luma bundle someone shared with you to add the scene and its assets to your collection.</p>
+        <button class="primary" id="community-import" type="button">Import a file</button>
+      </article>
+      <article>
+        <span class="community-glyph" aria-hidden="true">↑</span>
+        <h2>Share a wallpaper file</h2>
+        <p>Open your scene in Editor and choose Export .luma bundle from Scene options.</p>
+        <button id="community-editor" type="button">Open Editor</button>
+      </article>
+    </div>
+  </section>
+
+  <footer><span id="footer-status" role="status">Ready to create</span></footer>
+</main>
+<div id="toast" role="status"></div><dialog id="modal" aria-labelledby="modal-title"><div class="modal-head"><h2 id="modal-title"></h2><button id="modal-close" aria-label="Close">×</button></div><div id="modal-body"></div></dialog>
 <script src="qrc:///qtwebchannel/qwebchannel.js"></script><script type="module" src="app.js"></script></body></html>

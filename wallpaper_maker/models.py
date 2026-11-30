@@ -213,6 +213,14 @@ class Scene(StrictModel):
 
 
 SPAN_MONITOR = "__span__"
+HexColor = Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")]
+
+
+class AppPalette(StrictModel):
+    background: HexColor = "#111516"
+    surface: HexColor = "#181d1e"
+    text: HexColor = "#edf3ef"
+    accent: HexColor = "#b8f4d0"
 
 
 class Settings(StrictModel):
@@ -224,6 +232,9 @@ class Settings(StrictModel):
     mouse_parallax: bool = True
     playlist: list[str] = Field(default_factory=list, max_length=100)
     playlist_minutes: int = Field(default=15, ge=1, le=1440)
+    palette_mode: Literal["wallpaper", "stock", "custom"] = "wallpaper"
+    custom_palette: AppPalette = Field(default_factory=AppPalette)
+    wallpaper_palettes: dict[str, AppPalette] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def exclusive_span(self):

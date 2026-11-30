@@ -35,7 +35,7 @@ Video codec support depends on the Qt WebEngine build. **VP9/VP8 WebM is recomme
 
 ## Connect an AI agent
 
-Open **AI connection** in the app to copy the exact configuration for the current installation and library. Replace the example paths below with absolute paths to your installation and library:
+Open **Preferences → AI connection** in the app to copy the exact configuration for the current installation and library. Replace the example paths below with absolute paths to your installation and library:
 
 ```json
 {

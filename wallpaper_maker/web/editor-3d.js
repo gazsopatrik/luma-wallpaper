@@ -5,9 +5,8 @@ const $=selector=>document.querySelector(selector);
 export class WorldEditor {
   constructor(context){
     this.c=context;this.active=false;this.editing=false;
-    this.input=document.createElement('div');this.input.id='world-input';$('.canvas-wrap').append(this.input);
+    this.input=document.createElement('div');this.input.id='world-input';$('#scene-surface').append(this.input);
     this.input.oncontextmenu=e=>e.preventDefault();
-    this.resize=new ResizeObserver(()=>this.layout());this.resize.observe($('.canvas-wrap'));
     $('#tab-world').onclick=()=>{this.active=true;this.refresh();context.renderPanels();};
     $('#tab-overlays').onclick=()=>{this.active=false;this.refresh();context.renderPanels();};
     $('#world-camera').onclick=()=>this.cameraDialog();
@@ -42,17 +41,11 @@ export class WorldEditor {
     this.input.hidden=!(has&&this.active&&this.editing);
     this.renderer?.setEditing(has&&this.active&&this.editing);this.renderer?.select(this.selected);this.renderer?.setMode(this.mode);
     document.querySelectorAll('[data-mode]').forEach(button=>button.classList.toggle('chosen',this.editing&&button.dataset.mode===this.mode));
-    this.layout();this.c.renderer.draw();
-  }
-  layout(){
-    const scene=this.c.scene();if(!scene)return;
-    const parent=$('.canvas-wrap'),ratio=scene.width/scene.height;
-    const width=Math.min(parent.clientWidth,parent.clientHeight*ratio),height=width/ratio;
-    Object.assign(this.input.style,{width:width+'px',height:height+'px',left:(parent.clientWidth-width)/2+'px',top:(parent.clientHeight-height)/2+'px'});
+    this.c.renderer.draw();
   }
   renderList(){
     $('#layers').replaceChildren();
-    for(const object of this.world.objects){
+    for(const object of this.world.objects.filter(object=>this.c.matchesLayer(object.name))){
       const row=document.createElement('div');row.className=`layer ${object.id===this.selected?'selected':''} ${object.visible?'':'hidden'}`;
       row.innerHTML=`<span class="layer-icon">${object.type.includes('light')?'☼':'◇'}</span><span class="layer-name">${esc(object.name)}</span><button class="lock" title="Lock transform">${object.locked?'▣':'▫'}</button><button class="eye" title="Toggle visibility">${object.visible?'◉':'○'}</button>`;
       row.onclick=()=>{this.selected=object.id;this.editing=true;this.refresh();this.renderList();this.renderProperties();};

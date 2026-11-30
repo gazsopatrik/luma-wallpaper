@@ -1,3 +1,4 @@
+import {mediaSize} from './scene-geometry.js';
 /* Shared deterministic canvas renderer for the studio and desktop windows. */
 class SceneRenderer {
   constructor(canvas, assetBase = '') {
@@ -24,24 +25,31 @@ class SceneRenderer {
       media.onerror = () => { this.onError?.(`Could not decode ${layer.name}. Try PNG/JPG or VP9 WebM.`); };
       if (layer.type === 'video') {
         media.loop = true; media.muted = true; media.playsInline = true;
-        media.onloadeddata = () => { if (this.playing) media.play().catch(() => {}); };
-      }
+        media.onloadeddata = () => { this.draw(); if (this.playing) media.play().catch(() => {}); };
+      } else media.onload = () => this.draw();
       media.src = this.assetBase + layer.asset; this.media.set(layer.asset, media);
     }
     this.draw();
   }
   setPlaying(playing) {
     this.playing = playing;
+    if (playing) this.showLoopEnd = false;
     for (const media of this.media.values()) if (media.tagName === 'VIDEO') {
       if (playing) media.play().catch(() => {}); else media.pause();
     }
   }
-  seek(time) {
+  get loopTime() {
+    const duration = this.scene?.duration || 20;
+    return this.showLoopEnd && this.time === duration ? duration : this.time % duration;
+  }
+  seek(time, showLoopEnd = false) {
     this.time = time;
+    this.showLoopEnd = showLoopEnd;
     for (const media of this.media.values()) if (media.tagName === 'VIDEO' && Number.isFinite(media.duration)) media.currentTime = time % media.duration;
     this.draw();
   }
-  async seekAndWait(time) {
+  async seekAndWait(time, showLoopEnd = false) {
+    this.showLoopEnd = showLoopEnd;
     await this.world3d?.ready();
     const pending = [];
     for (const media of this.media.values()) if (media.tagName === 'VIDEO' && Number.isFinite(media.duration)) {
@@ -94,7 +102,7 @@ class SceneRenderer {
     c.setTransform(this.canvas.width / w, 0, 0, this.canvas.height / h, 0, 0);
     c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; c.filter = 'none';
     c.fillStyle = this.scene.background; c.fillRect(0, 0, w, h);
-    const t = this.time % this.scene.duration;
+    const t = this.loopTime;
     if(this.world3d){
       const frame=this.world3d.frame(this.time,t,this.pointer,this.canvas.width,this.canvas.height);
       c.drawImage(frame,0,0,w,h);
@@ -160,11 +168,10 @@ class SceneRenderer {
       const lines=text.split('\n');lines.forEach((line,i)=>c.fillText(line,0,(i-(lines.length-1)/2)*l.font_size*1.3));
     } else if (l.type==='image' || l.type==='video') {
       const media=this.media.get(l.asset);if(!media) return;
-      const mw=media.videoWidth||media.naturalWidth,mh=media.videoHeight||media.naturalHeight;
-      if(!mw||!mh) return;
-      const ratio=l.fit==='contain'?Math.min(w/mw,h/mh):Math.max(w/mw,h/mh);
-      const dw=l.fit==='stretch'?w:mw*ratio,dh=l.fit==='stretch'?h:mh*ratio;
-      c.drawImage(media,-dw/2,-dh/2,dw,dh);
+      const size = mediaSize(l, media, w, h);
+      if (!size) return;
+      const [dw, dh] = size;
+      c.drawImage(media, -dw/2, -dh/2, dw, dh);
     }
   }
 }

@@ -7,7 +7,7 @@ import zipfile
 import pytest
 from pydantic import ValidationError
 
-from wallpaper_maker.models import Layer, Scene
+from wallpaper_maker.models import Layer, Scene, SPAN_MONITOR
 from wallpaper_maker.store import ConflictError, Store
 
 
@@ -52,6 +52,29 @@ def test_delete_cleans_assignments_and_playlist_and_does_not_reseed(store):
     assert store.settings().assignments == {}
     assert store.settings().playlist == ["solstice"]
     assert len(Store(store.root).list()) == 5
+
+
+def test_app_palettes_preserve_existing_wallpaper_settings(store):
+    with store.connect() as db:
+        db.execute("UPDATE settings SET data=? WHERE id=1", (json.dumps({
+            "fps": 60, "mouse_parallax": False, "assignments": {SPAN_MONITOR: "solstice"},
+        }),))
+    assert store.settings().palette_mode == "wallpaper"
+    palette = {"background": "#1c1118", "surface": "#25171f", "text": "#f9f0f5", "accent": "#ff9cb9"}
+    store.update_settings({"palette_mode": "custom", "custom_palette": palette},
+                          wallpaper_palette_changes={"solstice": palette})
+    store.update_settings({"palette_mode": "stock"}, wallpaper_palette_changes={"northern-lights": palette})
+    saved = Store(store.root).settings()
+    assert saved.assignments == {SPAN_MONITOR: "solstice"}
+    assert saved.fps == 60 and saved.mouse_parallax is False
+    assert saved.custom_palette.model_dump() == palette
+    assert set(saved.wallpaper_palettes) == {"solstice", "northern-lights"}
+    with pytest.raises(ValueError, match="scene that does not exist"):
+        store.update_settings({}, wallpaper_palette_changes={"missing": palette})
+    store.update_settings({}, wallpaper_palette_changes={"solstice": None})
+    assert set(store.settings().wallpaper_palettes) == {"northern-lights"}
+    store.delete("northern-lights")
+    assert store.settings().wallpaper_palettes == {}
 
 
 @pytest.mark.parametrize("bad", [

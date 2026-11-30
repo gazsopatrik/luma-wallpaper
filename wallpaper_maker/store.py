@@ -10,7 +10,7 @@ import tempfile
 import time
 import zipfile
 
-from .models import Scene, Settings, SPAN_MONITOR, uid
+from .models import AppPalette, Scene, Settings, SPAN_MONITOR, uid
 from .presets import presets, presets_3d
 from .gltf import validate_glb
 
@@ -107,6 +107,7 @@ class Store:
             settings = Settings.model_validate_json(db.execute("SELECT data FROM settings WHERE id=1").fetchone()[0])
             settings.assignments = {monitor: sid for monitor, sid in settings.assignments.items() if sid != scene_id}
             settings.playlist = [sid for sid in settings.playlist if sid != scene_id]
+            settings.wallpaper_palettes.pop(scene_id, None)
             db.execute("UPDATE settings SET data=? WHERE id=1", (settings.model_dump_json(),))
             db.execute("DELETE FROM scenes WHERE id=?", (scene_id,))
 
@@ -114,13 +115,18 @@ class Store:
         with self.connect() as db:
             return Settings.model_validate_json(db.execute("SELECT data FROM settings WHERE id=1").fetchone()[0])
 
-    def update_settings(self, patch: dict) -> Settings:
+    def update_settings(self, patch: dict, *, wallpaper_palette_changes: dict[str, dict | None] | None = None) -> Settings:
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             current = json.loads(db.execute("SELECT data FROM settings WHERE id=1").fetchone()[0])
             settings = Settings.model_validate(current | patch)
+            for scene_id, palette in (wallpaper_palette_changes or {}).items():
+                if palette is None:
+                    settings.wallpaper_palettes.pop(scene_id, None)
+                else:
+                    settings.wallpaper_palettes[scene_id] = AppPalette.model_validate(palette)
             existing = {row[0] for row in db.execute("SELECT id FROM scenes")}
-            if not set(settings.assignments.values()).union(settings.playlist) <= existing:
+            if not set(settings.assignments.values()).union(settings.playlist, settings.wallpaper_palettes) <= existing:
                 raise ValueError("Settings refer to a scene that does not exist")
             db.execute("UPDATE settings SET data=? WHERE id=1", (settings.model_dump_json(),))
         return settings

@@ -96,7 +96,7 @@ The example uses AI-generated fan art of Nezuko Kamado from *Demon Slayer*. Imag
 
 ## Connect your AI agent
 
-Open **AI connection** in Luma and copy the configuration into your MCP client. It contains the correct Python executable and library path for your installation.
+Open **Preferences → AI connection** in Luma and copy the configuration into your MCP client. It contains the correct Python executable and library path for your installation.
 
 ```json
 {

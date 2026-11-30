@@ -16,7 +16,7 @@ from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWebChannel import QWebChannel
 from PySide6.QtDBus import QDBusConnection
 
-from .models import Scene, Layer, Object3D, SPAN_MONITOR, uid
+from .models import AppPalette, Scene, Layer, Object3D, SPAN_MONITOR, uid
 from .presets import presets_3d
 from .store import Store
 from . import desktop
@@ -77,6 +77,7 @@ class Wallpaper(QMainWindow):
         self.fps = fps
         self.paused = paused
         self.ready = False
+        self._palette_sample = None
         self.monitor = screen
         self.spanning = span_geometry is not None
         self.setWindowTitle("Luma · " + ("Preview" if preview else "Spanned desktop" if self.spanning else screen.name()))
@@ -131,6 +132,31 @@ class Wallpaper(QMainWindow):
         else:
             super().keyPressEvent(event)
 
+    def app_palette(self):
+        """Sample one rendered frame per scene revision and display size."""
+        video_paused = self.paused and any(layer.visible and layer.type == "video" and layer.asset for layer in self.scene.layers)
+        key = (self.scene.id, self.scene.revision, self.width(), self.height(), video_paused)
+        if self._palette_sample is None or self._palette_sample["key"] != key:
+            self._palette_sample = {"key": key, "palette": None, "retry_at": 0, "pending": False}
+        sample = self._palette_sample
+        now = time.monotonic()
+        if not self.ready or sample["palette"] or sample["pending"] or now < sample["retry_at"]:
+            return sample["palette"]
+
+        def received(raw):
+            sample["pending"] = False
+            if raw:
+                try:
+                    sample["palette"] = AppPalette.model_validate_json(raw).model_dump()
+                except ValueError:
+                    pass
+
+        sample["pending"] = True
+        sample["retry_at"] = now + 1
+        args = json.dumps([self.scene.id, self.scene.revision])
+        self.web.page().runJavaScript(f"window.sampleAppPalette?.(...{args})", received)
+        return None
+
     def closeEvent(self, event):
         self.web.page().runJavaScript("window.player?.dispose()")
         super().closeEvent(event)
@@ -154,7 +180,7 @@ class Bridge(QObject):
     def dispatch(self, action, p):
         c, store = self.controller, self.store
         if action == "bootstrap":
-            return {"initial_scene": c.initial_scene, "scenes": store.list(), "settings": store.settings().model_dump(), "assets": store.assets.as_uri()+"/", "monitors": c.monitors(), "desktop": desktop.desktop_name(), "session": desktop.session_type(), "pause_reason": c.pause_reason, "autostart": desktop.autostart_path().exists(), "mcp": {"command": sys.executable, "args": ["-m", "wallpaper_maker.mcp_server"], "env": {"LUMA_DATA_DIR": str(store.root)}}}
+            return {"initial_scene": c.initial_scene, "scenes": store.list(), "settings": store.settings().model_dump(), "assets": store.assets.as_uri()+"/", "monitors": c.monitors(), "desktop": desktop.desktop_name(), "session": desktop.session_type(), "pause_reason": c.pause_reason, "autostart": desktop.autostart_path().exists(), "wallpaper_theme": c.wallpaper_theme(), "mcp": {"command": sys.executable, "args": ["-m", "wallpaper_maker.mcp_server"], "env": {"LUMA_DATA_DIR": str(store.root)}}}
         if action == "save":
             return store.save(Scene.model_validate(p["scene"])).model_dump()
         if action == "validate":
@@ -214,7 +240,7 @@ class Bridge(QObject):
                 raise ValueError(c.last_error)
             return True
         if action == "settings":
-            result = store.update_settings(p["patch"])
+            result = store.update_settings(p["patch"], wallpaper_palette_changes=p.get("wallpaper_palette_changes"))
             if "autostart" in p:
                 desktop.set_autostart(p["autostart"], sys.executable, str(store.root))
             c.sync()
@@ -306,6 +332,15 @@ class Controller(QObject):
 
     def monitors(self):
         return [{"name": screen.name(), "width": screen.geometry().width(), "height": screen.geometry().height(), "x": screen.geometry().x(), "y": screen.geometry().y()} for screen in self.app.screens()]
+
+    def wallpaper_theme(self):
+        primary = self.app.primaryScreen()
+        window = self.wallpapers.get(SPAN_MONITOR) or self.wallpapers.get(primary.name() if primary else "")
+        if window is None:
+            window = next(iter(self.wallpapers.values()), None)
+        if window is None:
+            return None
+        return {"scene_id": window.scene.id, "palette": window.app_palette()}
 
     def show_editor(self):
         self.editor.show(); self.editor.raise_(); self.editor.activateWindow()
