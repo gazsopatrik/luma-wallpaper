@@ -45,11 +45,16 @@ Luma turns layered artwork, animated effects, videos, and real-time 3D scenes in
 
 ## Screenshots
 
-### A scene you can take apart
+### Transform a layer on the canvas
 
-The Crimson Sakura example separates the forest, character, and falling petals. Select **Nezuko · move & resize** to reposition the character or change her scale without moving the background.
+Crimson Sakura keeps the forest, character, and falling petals on separate layers. In the Editor, use the transform handles to move, scale, or rotate the character independently.
 
-![The Luma scene builder showing a panoramic cherry forest, independent character layer, and position and scale controls](docs/images/scene-builder.png)
+![Luma Editor with transform handles around Nezuko’s character layer](docs/images/editor-transform.png)
+
+| Animate a petal | Match the wallpaper’s colors |
+| --- | --- |
+| [![A selected cherry blossom petal with its keyframes along the Editor timeline](docs/images/editor-keyframes.png)](docs/images/editor-keyframes.png) | [![Luma Appearance preferences with Wallpaper based, Stock, and Custom modes](docs/images/wallpaper-palette.png)](docs/images/wallpaper-palette.png) |
+| Inspect a petal’s motion and jump to a keyframe in the timeline. | Sample colors from the active wallpaper or create a palette for a specific scene. |
 
 ### Build in three dimensions
 

@@ -1,7 +1,29 @@
 const views = {
-  layers: {src:'images/scene-builder.png',alt:"Luma's scene builder with an independent Nezuko layer and position and scale controls",caption:'Move and resize the character independently. The forest stays exactly where you put it.'},
-  three: {src:'studio-3d.png',alt:'Orbital garden in the 3D editor, with a floating sculpture, lights, shadows, and editable objects',caption:'Build with real geometry, editable lighting, shadows, materials, and camera motion.'},
-  desktop: {src:'images/crimson-sakura-desktop.png',alt:'Crimson Sakura live wallpaper on a Zorin Linux desktop with Luma open',caption:'An animated scene on a real desktop. Close the editor and let the atmosphere stay.'}
+  layers: {
+    src: 'images/editor-transform.png', width: 1571, height: 1125,
+    alt: 'Luma Editor with transform handles around Nezuko’s character layer',
+    caption: 'Move, scale, or rotate the character on the canvas while the forest stays in place.'
+  },
+  keyframes: {
+    src: 'images/editor-keyframes.png', width: 1571, height: 1125,
+    alt: 'Crimson Sakura in Luma with a foreground petal selected and pink keyframe markers across the timeline',
+    caption: 'Select a petal to see its keyframes and jump to a moment in the animation.'
+  },
+  palette: {
+    src: 'images/wallpaper-palette.png', width: 1571, height: 1125,
+    alt: 'Luma Appearance preferences showing Wallpaper based, Stock, and Custom modes and a per-wallpaper palette control',
+    caption: 'Use colors sampled from the active wallpaper, choose the original Luma colors, or save your own palette.'
+  },
+  three: {
+    src: 'studio-3d.png', width: 1440, height: 960,
+    alt: 'Orbital garden in the 3D editor, with a floating sculpture, lights, shadows, and editable objects',
+    caption: 'Build with real geometry, editable lighting, shadows, materials, and camera motion.'
+  },
+  desktop: {
+    src: 'images/crimson-sakura-desktop.png', width: 2558, height: 1439,
+    alt: 'Crimson Sakura live wallpaper on a Zorin Linux desktop with Luma open',
+    caption: 'An animated scene on a real desktop. Close the editor and let the atmosphere stay.'
+  }
 };
 const tabs = [...document.querySelectorAll('[data-view]')];
 const galleryImage = document.querySelector('#gallery-image');
@@ -9,7 +31,10 @@ const panel = document.querySelector('#gallery-panel');
 function selectView(tab) {
   const view=views[tab.dataset.view];
   for(const item of tabs){const selected=item===tab;item.setAttribute('aria-selected',String(selected));item.tabIndex=selected?0:-1;}
-  galleryImage.src=view.src;galleryImage.alt=view.alt;
+  galleryImage.width = view.width;
+  galleryImage.height = view.height;
+  galleryImage.alt = view.alt;
+  galleryImage.src = view.src;
   document.querySelector('#gallery-caption').textContent=view.caption;
   panel.setAttribute('aria-labelledby',tab.id);
 }

@@ -12,8 +12,8 @@
   <meta property="og:image" content="https://gazsopatrik.github.io/luma-wallpaper/images/crimson-sakura-desktop.png">
   <link rel="canonical" href="https://gazsopatrik.github.io/luma-wallpaper/">
   <link rel="icon" type="image/svg+xml" href="images/luma.svg">
-  <link rel="stylesheet" href="site/style.css?v=sakura-2">
-  <script src="site/app.js?v=sakura-1" defer></script>
+  <link rel="stylesheet" href="site/style.css?v=studio-gallery-1">
+  <script src="site/app.js?v=studio-gallery-1" defer></script>
   <title>Luma Wallpaper Studio — Your space, in motion.</title>
 </head>
 <body>
@@ -35,8 +35,20 @@
     <section class="studio section wrap" id="studio" aria-labelledby="studio-title">
       <div class="section-intro"><div><p class="eyebrow">FROM AN IDEA TO YOUR DESKTOP</p><h2 id="studio-title">Every layer.<br>Entirely yours.</h2></div><p>Separate the character from the forest. Set the petals in motion. Or build a world with depth, light, and a camera of its own. Luma keeps the pieces editable.</p></div>
       <div class="gallery">
-        <div class="gallery-toolbar"><div role="tablist" aria-label="Studio screenshots"><button type="button" role="tab" id="tab-layers" aria-selected="true" aria-controls="gallery-panel" data-view="layers">Scene builder</button><button type="button" role="tab" id="tab-3d" aria-selected="false" aria-controls="gallery-panel" tabindex="-1" data-view="three">3D studio</button><button type="button" role="tab" id="tab-desktop" aria-selected="false" aria-controls="gallery-panel" tabindex="-1" data-view="desktop">On your desktop</button></div><button type="button" class="expand" id="expand-image" aria-label="Expand screenshot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg></button></div>
-        <div id="gallery-panel" role="tabpanel" aria-labelledby="tab-layers"><img id="gallery-image" src="images/scene-builder.png" width="1440" height="960" loading="lazy" alt="Luma's scene builder with an independent Nezuko layer and position and scale controls"><p id="gallery-caption">Move and resize the character independently. The forest stays exactly where you put it.</p></div>
+        <div class="gallery-toolbar">
+          <div role="tablist" aria-label="Studio screenshots">
+            <button type="button" role="tab" id="tab-layers" aria-selected="true" aria-controls="gallery-panel" data-view="layers">Transform</button>
+            <button type="button" role="tab" id="tab-keyframes" aria-selected="false" aria-controls="gallery-panel" tabindex="-1" data-view="keyframes">Keyframes</button>
+            <button type="button" role="tab" id="tab-palette" aria-selected="false" aria-controls="gallery-panel" tabindex="-1" data-view="palette">Palettes</button>
+            <button type="button" role="tab" id="tab-3d" aria-selected="false" aria-controls="gallery-panel" tabindex="-1" data-view="three">3D studio</button>
+            <button type="button" role="tab" id="tab-desktop" aria-selected="false" aria-controls="gallery-panel" tabindex="-1" data-view="desktop">Desktop</button>
+          </div>
+          <button type="button" class="expand" id="expand-image" aria-label="Expand screenshot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg></button>
+        </div>
+        <div id="gallery-panel" role="tabpanel" aria-labelledby="tab-layers">
+          <img id="gallery-image" src="images/editor-transform.png" width="1571" height="1125" loading="lazy" alt="Luma Editor with transform handles around Nezuko’s character layer">
+          <p id="gallery-caption">Move, scale, or rotate the character on the canvas while the forest stays in place.</p>
+        </div>
       </div>
       <div class="feature-grid"><article><span class="feature-mark" aria-hidden="true">◇</span><h3>Build the scene</h3><p>Images, video, particles, gradients, text, and clocks. Reorder layers, adjust their look, and bring them to life with looping keyframes.</p></article><article><span class="feature-mark" aria-hidden="true">◈</span><h3>Give it another dimension</h3><p>Primitives and GLB models, editable materials and lights. Add shadows, fog, bloom, object motion, and camera animation.</p></article><article><span class="feature-mark" aria-hidden="true">▱</span><h3>Make it fit your day</h3><p>Span across monitors, turn off mouse parallax, and pause for fullscreen apps. Your desktop's right-click and icons keep working.</p></article></div>
     </section>
