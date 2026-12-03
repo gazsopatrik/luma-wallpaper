@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self' file: qrc:; script-src 'self' file: qrc:; style-src 'self' 'unsafe-inline'; img-src file: data: blob:; media-src file:; connect-src file: data: blob:"><title>Luma · Wallpaper Studio</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="workspace.css"></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self' file: qrc:; worker-src 'self' file:; script-src 'self' file: qrc: 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src file: data: blob:; media-src file:; connect-src file: data: blob:"><title>Luma · Wallpaper Studio</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="workspace.css"></head>
 <body>
 <aside class="rail">
   <div class="brand"><span class="brand-icon" aria-hidden="true">◈</span><div>Luma<small>WALLPAPER STUDIO</small></div></div>
@@ -74,6 +74,7 @@
             <div id="world-toolbar" hidden><button type="button" data-mode="translate" title="Move">↔</button><button type="button" data-mode="rotate" title="Rotate">↻</button><button type="button" data-mode="scale" title="Scale">⤢</button><button type="button" id="world-camera">Camera & world</button></div>
           </div>
           <div class="canvas-wrap" id="editor-viewport" tabindex="0" aria-label="Scene canvas">
+            <div id="script-input" tabindex="0" aria-label="Interactive script preview" hidden></div>
             <div id="scene-surface">
               <canvas id="preview" width="1280" height="720" aria-label="Live scene preview"></canvas>
               <div id="canvas-grid" aria-hidden="true" hidden></div>
@@ -106,6 +107,7 @@
         <aside class="inspector" aria-label="Editing panels">
           <div class="dock-tabs" role="group" aria-label="Inspector panels">
             <button type="button" data-dock="layers" aria-pressed="true" aria-controls="layer-dock">Layers</button>
+            <button type="button" data-dock="scripts" aria-pressed="false" aria-controls="script-dock">Script</button>
             <button type="button" data-dock="history" aria-pressed="false" aria-controls="history-dock">History</button>
           </div>
           <div id="layer-dock">
@@ -119,6 +121,14 @@
               <button id="panel-layer-delete" type="button" title="Delete layer" aria-label="Delete layer">Delete</button>
             </div>
           </div>
+          <section id="script-dock" hidden aria-label="Scene scripting">
+            <label for="script-source">Scene JavaScript</label>
+            <div class="script-code"><pre id="script-highlight" aria-hidden="true"></pre><textarea id="script-source" wrap="off" spellcheck="false" autocapitalize="off" maxlength="16384" aria-describedby="script-help"></textarea></div>
+            <div class="script-actions"><button id="script-run" class="primary">Run</button><button id="script-stop" disabled>Stop</button><button id="script-revoke" title="Remove local permission to run this scene script">Revoke approval</button></div>
+            <p id="script-help">Run to test. Focus the canvas for keyboard input.</p>
+            <label for="script-console">Console</label>
+            <pre id="script-console" role="log" aria-live="off"></pre>
+          </section>
           <div id="history-dock" hidden><ol id="history-list" aria-label="Scene edit history"></ol></div>
           <div class="properties-title"><span>Properties</span><span id="layer-kind"></span></div>
           <div id="properties"></div>

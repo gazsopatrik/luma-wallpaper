@@ -38,6 +38,7 @@ Luma turns layered artwork, animated effects, videos, and real-time 3D scenes in
 | **Layered 2D scenes** | Combine images, video, particles, gradients, auroras, landscapes, text, and clocks. Move, scale, reorder, blend, and animate each layer. |
 | **Real-time 3D** | Add primitives and GLB models, edit materials and lights, and use shadows, fog, bloom, camera motion, and object animations. |
 | **Multiple displays** | Span one scene across your desktop, repeat it on each monitor, or assign different wallpapers per display. |
+| **Scene scripting** | Animate layers and 3D objects with JavaScript in the Editor’s Script panel. [API, examples and sandbox limits](docs/scripting.md) |
 | **AI scene authoring** | Let an MCP-compatible agent create scenes, import assets, edit layers and 3D objects, and apply saved wallpapers. |
 | **Control the motion** | Seek through a timeline, add looping keyframes, choose 15/30/60 fps, or turn mouse parallax off while keeping other animation. |
 | **Everyday desktop use** | Keep desktop right-click and icon interactions, pause for fullscreen apps or screen lock, and optionally enable playlists and autostart. |

@@ -1,0 +1,109 @@
+{
+  "version": 1,
+  "functions": {
+    "on": "on(event, handler)",
+    "set": "set(layer, properties)",
+    "clear": "clear(layer, property)",
+    "every": "every(seconds, handler)"
+  },
+  "layers": "Frozen array of {id, name, kind}. IDs are prefixed with 2d/ or 3d/.",
+  "events": {
+    "start": [],
+    "tick": [
+      "time",
+      "delta",
+      "loopTime"
+    ],
+    "pointermove": [
+      "x",
+      "y"
+    ],
+    "pointerdown": [
+      "x",
+      "y",
+      "button"
+    ],
+    "pointerup": [
+      "x",
+      "y",
+      "button"
+    ],
+    "keydown": [
+      "key",
+      "repeat"
+    ],
+    "keyup": [
+      "key",
+      "repeat"
+    ]
+  },
+  "properties": {
+    "2d": {
+      "x": [
+        -200,
+        300
+      ],
+      "y": [
+        -200,
+        300
+      ],
+      "rotation": [
+        -360,
+        360
+      ],
+      "scale": [
+        0.01,
+        10
+      ],
+      "opacity": [
+        0,
+        1
+      ],
+      "visible": "boolean"
+    },
+    "3d": {
+      "x": [
+        -1000,
+        1000
+      ],
+      "y": [
+        -1000,
+        1000
+      ],
+      "z": [
+        -1000,
+        1000
+      ],
+      "rotation_x": [
+        -1000,
+        1000
+      ],
+      "rotation_y": [
+        -1000,
+        1000
+      ],
+      "rotation_z": [
+        -1000,
+        1000
+      ],
+      "scale_x": [
+        0.001,
+        100
+      ],
+      "scale_y": [
+        0.001,
+        100
+      ],
+      "scale_z": [
+        0.001,
+        100
+      ],
+      "opacity": [
+        0,
+        1
+      ],
+      "visible": "boolean"
+    }
+  },
+  "approval": "MCP may edit scene.script through update_scene. Only the local editor can approve execution."
+}

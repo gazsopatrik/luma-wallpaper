@@ -77,6 +77,7 @@ class Wallpaper(QMainWindow):
         self.fps = fps
         self.paused = paused
         self.ready = False
+        self.script_allowed = False
         self._palette_sample = None
         self.monitor = screen
         self.spanning = span_geometry is not None
@@ -123,7 +124,8 @@ class Wallpaper(QMainWindow):
             document = scene.model_dump()
             if self.spanning:
                 document["width"], document["height"] = self.width(), self.height()
-            args = [document, self.store.assets.as_uri() + "/", fps, paused]
+            self.script_allowed = self.store.script_approved(scene)
+            args = [document, self.store.assets.as_uri() + "/", fps, paused, self.script_allowed]
             self.web.page().runJavaScript("configure(" + ",".join(json.dumps(a) for a in args) + ")")
 
     def keyPressEvent(self, event):
@@ -179,6 +181,29 @@ class Bridge(QObject):
 
     def dispatch(self, action, p):
         c, store = self.controller, self.store
+        if action in {"approve_script", "revoke_script"}:
+            scene = Scene.model_validate(p["scene"])
+            allowed = action == "approve_script"
+            if allowed:
+                if not scene.script or not scene.script.source.strip():
+                    raise ValueError("Enter a script first")
+                if store.script_approved(scene):
+                    return True
+                dialog = QMessageBox(c.editor)
+                dialog.setWindowTitle("Approve wallpaper script")
+                dialog.setTextFormat(Qt.TextFormat.PlainText)
+                dialog.setText(f"Allow this script in {scene.name}?")
+                dialog.setInformativeText("It can animate this scene and react to preview input. Review the source under Details.")
+                dialog.setDetailedText(scene.script.source)
+                dialog.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel)
+                dialog.setDefaultButton(QMessageBox.StandardButton.Cancel)
+                if dialog.exec() != QMessageBox.StandardButton.Yes:
+                    return False
+            store.set_script_approval(scene, allowed)
+            for window in [*c.wallpapers.values(), *c.previews]:
+                if window.scene.id == scene.id:
+                    window.configure(window.scene, window.fps, window.paused)
+            return True
         if action == "bootstrap":
             return {"initial_scene": c.initial_scene, "scenes": store.list(), "settings": store.settings().model_dump(), "assets": store.assets.as_uri()+"/", "monitors": c.monitors(), "desktop": desktop.desktop_name(), "session": desktop.session_type(), "pause_reason": c.pause_reason, "autostart": desktop.autostart_path().exists(), "wallpaper_theme": c.wallpaper_theme(), "mcp": {"command": sys.executable, "args": ["-m", "wallpaper_maker.mcp_server"], "env": {"LUMA_DATA_DIR": str(store.root)}}}
         if action == "save":
@@ -366,16 +391,20 @@ class Controller(QObject):
         (self.store.root / "runtime.json").unlink(missing_ok=True)
 
     def pointer(self):
-        if self.pause_reason or not self.mouse_parallax:
+        if self.pause_reason or not (self.mouse_parallax or any(w.script_allowed for w in self.wallpapers.values())):
             return
         pos = QCursor.pos()
         for wallpaper in self.wallpapers.values():
-            if not wallpaper.ready or not (any(layer.parallax for layer in wallpaper.scene.layers) or (wallpaper.scene.world and wallpaper.scene.world.camera.parallax)):
+            parallax = self.mouse_parallax and (any(layer.parallax for layer in wallpaper.scene.layers) or (wallpaper.scene.world and wallpaper.scene.world.camera.parallax))
+            if not wallpaper.ready or not (parallax or wallpaper.script_allowed):
                 continue
             rect = wallpaper.geometry()
             x = max(-1, min(1, (pos.x() - rect.x()) / rect.width() * 2 - 1))
             y = max(-1, min(1, (pos.y() - rect.y()) / rect.height() * 2 - 1))
-            wallpaper.web.page().runJavaScript(f"player.pointer={{x:{x},y:{y}}}")
+            if wallpaper.script_allowed and rect.contains(pos):
+                wallpaper.web.page().runJavaScript(f"player.scripting.pointer({(x+1)/2},{(y+1)/2})")
+            if parallax:
+                wallpaper.web.page().runJavaScript(f"player.pointer={{x:{x},y:{y}}}")
 
     def sync(self):
         try:

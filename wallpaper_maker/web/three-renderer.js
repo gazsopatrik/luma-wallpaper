@@ -168,7 +168,14 @@ export class WorldRenderer {
       if(!editingSelected)item.root.position.y+=Math.sin(time*2*Math.PI/d.float_period)*d.float_amplitude;
       // Selected objects show their base pose while editing so gizmo changes do not bake procedural motion into the document.
       if(editingSelected){item.root.position.fromArray(d.position);item.root.rotation.set(...d.rotation.map(radians));item.root.scale.fromArray(d.scale);}
-      const opacity=track(d.keyframes,'opacity',d.opacity,loopTime);
+      const patch = this.owner.scripting?.worker && this.owner.scripting.overrides.get('3d/' + d.id);
+      item.root.visible = patch?.visible ?? d.visible;
+      if (patch) for (const axis of ['x','y','z']) {
+        if (patch[axis] !== undefined) item.root.position[axis] = patch[axis];
+        if (patch['rotation_'+axis] !== undefined) item.root.rotation[axis] = radians(patch['rotation_'+axis]);
+        if (patch['scale_'+axis] !== undefined) item.root.scale[axis] = patch['scale_'+axis];
+      }
+      const opacity=patch?.opacity ?? track(d.keyframes,'opacity',d.opacity,loopTime);
       // Fade on top of each material's own blending: alpha-blended GLB materials (foliage, glass, hair) stay transparent at full object opacity.
       for(const [material,base]of item.originalOpacity){const alpha=base.opacity*opacity,transparent=base.transparent||opacity<1;if(material.transparent!==transparent){material.transparent=transparent;material.needsUpdate=true;}material.opacity=alpha;material.depthWrite=opacity<1?false:base.depthWrite;}
       item.mixer?.setTime(time*d.animation_speed);

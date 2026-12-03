@@ -1,4 +1,6 @@
 """MCP stdio service. No GUI imports; stdout is reserved for JSON-RPC."""
+from importlib.resources import files
+
 from mcp.server.fastmcp import FastMCP
 
 from .models import Scene, Layer, World3D, Object3D, SPAN_MONITOR, uid
@@ -120,6 +122,12 @@ def set_mouse_parallax(enabled: bool) -> dict:
 def set_playlist(scene_ids: list[str], interval_minutes: int = 15) -> dict:
     """Cycle assigned monitors through saved scenes. An empty list disables rotation."""
     return Store().update_settings({"playlist": scene_ids, "playlist_minutes": interval_minutes}).model_dump()
+
+
+@server.resource("luma://scripting/v1")
+def scripting_api() -> str:
+    """Shared event and layer property contract for script authors and visual tools."""
+    return files("wallpaper_maker").joinpath("web/script-api.json").read_text()
 
 
 @server.resource("luma://schema")

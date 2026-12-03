@@ -1,12 +1,36 @@
 import './three-renderer.js';
 import './renderer.js';
+import {ScriptRuntime,previewInput} from './script-runtime.js';
 import {paletteFromFrame} from './theme.js';
 const canvas=document.querySelector('canvas');
 window.player=new SceneRenderer(canvas);
 player.onError=message=>{console.error(message);document.querySelector('#error').textContent=message;};
 function resize(){canvas.width=Math.round(innerWidth*devicePixelRatio);canvas.height=Math.round(innerHeight*devicePixelRatio);player.draw();}
 window.addEventListener('resize',resize);resize();
-window.configure=(scene,assets,fps,paused)=>{document.querySelector('#error').textContent='';player.assetBase=assets;player.fps=fps;player.setScene(scene);player.setPlaying(!paused);};
+const scripting = new ScriptRuntime(player,(line,error) => {
+  if (error) player.onError(line);
+});
+canvas.tabIndex = 0;
+previewInput(canvas,scripting);
+let scriptKey = '', started = false;
+window.configure = (scene,assets,fps,paused,approved = false) => {
+  const next = approved && scene.script ? JSON.stringify([scene.id,scene.revision,scene.script]) : '';
+  if (next !== scriptKey || !next || player.scene?.revision !== scene.revision)
+    document.querySelector('#error').textContent = '';
+  if (next !== scriptKey) {
+    scriptKey = next;
+    scripting.stop();
+    started = false;
+  }
+  player.assetBase = assets;
+  player.fps = fps;
+  player.setScene(scene);
+  player.setPlaying(!paused);
+  if (next && !paused && !started) {
+    started = true;
+    scripting.start(scene);
+  }
+};
 
 window.sampleAppPalette = (sceneId, revision) => {
   if (player.scene?.id !== sceneId || player.scene.revision !== revision || !canvas.width || !canvas.height) return null;

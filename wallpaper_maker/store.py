@@ -46,6 +46,7 @@ class Store:
             db.execute("PRAGMA journal_mode=WAL")
             db.execute("CREATE TABLE IF NOT EXISTS scenes (id TEXT PRIMARY KEY, data TEXT NOT NULL)")
             db.execute("CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY, data TEXT NOT NULL)")
+            db.execute("CREATE TABLE IF NOT EXISTS script_approvals (scene_id TEXT PRIMARY KEY, digest TEXT NOT NULL)")
             db.execute("CREATE TABLE IF NOT EXISTS migrations (id TEXT PRIMARY KEY)")
             db.execute("INSERT OR IGNORE INTO settings VALUES (1, ?)", (Settings().model_dump_json(),))
             for scene in presets():
@@ -101,6 +102,22 @@ class Store:
             db.execute("INSERT OR REPLACE INTO scenes VALUES (?, ?)", (saved.id, saved.model_dump_json()))
         return saved
 
+    def script_approved(self, scene: Scene) -> bool:
+        if not scene.script or not scene.script.source.strip():
+            return False
+        digest = hashlib.sha256(scene.script.source.encode()).hexdigest()
+        with self.connect() as db:
+            return db.execute("SELECT 1 FROM script_approvals WHERE scene_id=? AND digest=?",
+                              (scene.id, digest)).fetchone() is not None
+
+    def set_script_approval(self, scene: Scene, allowed: bool):
+        with self.connect() as db:
+            if allowed and scene.script:
+                digest = hashlib.sha256(scene.script.source.encode()).hexdigest()
+                db.execute("INSERT OR REPLACE INTO script_approvals VALUES (?, ?)", (scene.id, digest))
+            else:
+                db.execute("DELETE FROM script_approvals WHERE scene_id=?", (scene.id,))
+
     def delete(self, scene_id: str):
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
@@ -109,6 +126,7 @@ class Store:
             settings.playlist = [sid for sid in settings.playlist if sid != scene_id]
             settings.wallpaper_palettes.pop(scene_id, None)
             db.execute("UPDATE settings SET data=? WHERE id=1", (settings.model_dump_json(),))
+            db.execute("DELETE FROM script_approvals WHERE scene_id=?", (scene_id,))
             db.execute("DELETE FROM scenes WHERE id=?", (scene_id,))
 
     def settings(self) -> Settings:
@@ -178,7 +196,7 @@ class Store:
     def export_bundle(self, scene_id: str, path: str):
         scene = self.get(scene_id)
         with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
-            archive.writestr("scene.json", scene.model_dump_json(indent=2))
+            archive.writestr("scene.json", scene.model_dump_json(indent=2, exclude={"script"} if scene.script is None else set()))
             for asset in scene_assets(scene):
                 archive.write(self.assets / asset, "assets/" + asset)
 

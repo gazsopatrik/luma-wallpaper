@@ -180,7 +180,13 @@ class World3D(StrictModel):
         return self
 
 
+class SceneScript(StrictModel):
+    api_version: Literal[1] = 1
+    source: str = Field(max_length=16384)
+
+
 class Scene(StrictModel):
+    script: SceneScript | None = None
     schema_version: Literal[1, 2] = 1
     id: str = Field(default_factory=uid, pattern=r"^[a-zA-Z0-9_-]{1,64}$")
     name: str = Field(default="Untitled scene", min_length=1, max_length=100)

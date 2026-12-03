@@ -78,9 +78,10 @@ class SceneRenderer {
     if (this.last && elapsed < interval - 2) return;
     const dt = Math.min((this.last ? elapsed : 0) / 1000, .15);
     this.last = this.last && elapsed < interval * 2 ? now - Math.max(0, elapsed - interval) : now;
-    if (this.playing) { this.time += dt; this.draw(); this.onTime?.(this.time % (this.scene?.duration || 20)); }
+    if (this.playing) { this.time += dt; this.scripting?.tick(dt); this.draw(); this.onTime?.(this.time % (this.scene?.duration || 20)); }
   }
   dispose() {
+    this.scripting?.stop();
     this.disposed = true; cancelAnimationFrame(this.raf);
     for (const media of this.media.values()) if (media.tagName === 'VIDEO') {media.pause();media.removeAttribute('src');media.load();}
     this.media.clear();
@@ -108,13 +109,14 @@ class SceneRenderer {
       c.drawImage(frame,0,0,w,h);
     }
     for (const layer of this.scene.layers) {
-      if (!layer.visible) continue;
+      const patch = this.scripting?.worker && this.scripting.overrides.get('2d/' + layer.id);
+      if (!(patch?.visible ?? layer.visible)) continue;
       c.save();
-      c.globalAlpha = this.value(layer, 'opacity', t); c.globalCompositeOperation = layer.blend;
+      c.globalAlpha = patch?.opacity ?? this.value(layer, 'opacity', t); c.globalCompositeOperation = layer.blend;
       if (layer.blur) c.filter = `blur(${layer.blur}px)`;
-      c.translate(this.value(layer, 'x', t) / 100 * w + this.pointer.x * layer.parallax, this.value(layer, 'y', t) / 100 * h + this.pointer.y * layer.parallax);
-      c.rotate(this.value(layer, 'rotation', t) * Math.PI / 180);
-      const scale = this.value(layer, 'scale', t); c.scale(scale, scale);
+      c.translate((patch?.x ?? this.value(layer, 'x', t)) / 100 * w + this.pointer.x * layer.parallax, (patch?.y ?? this.value(layer, 'y', t)) / 100 * h + this.pointer.y * layer.parallax);
+      c.rotate((patch?.rotation ?? this.value(layer, 'rotation', t)) * Math.PI / 180);
+      const scale = patch?.scale ?? this.value(layer, 'scale', t); c.scale(scale, scale);
       this.layer(c, layer, w, h, this.time * layer.speed); c.restore();
     }
   }

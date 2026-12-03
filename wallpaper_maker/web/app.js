@@ -1,5 +1,6 @@
 import './three-renderer.js';
 import './renderer.js';
+import {scriptPanel} from './script-panel.js';
 import {WorldEditor} from './editor-3d.js';
 import {applyAppPalette} from './theme.js';
 import {openPreferences} from './preferences.js';
@@ -31,6 +32,7 @@ let previewPlaying = true;
 const call = (action,payload={}) => new Promise((resolve,reject)=>bridge.request(action,JSON.stringify(payload),raw=>{
   const result=JSON.parse(raw); result.ok ? resolve(result.data) : reject(new Error(result.error));
 }));
+const scripts = scriptPanel({renderer, getScene:() => scene, call, checkpoint, markDirty, setPreviewPlaying});
 function toast(message) {$('#toast').textContent=message;$('#toast').classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('#toast').classList.remove('show'),5000);}
 function modal(title,html) {$('#modal-title').textContent=title;$('#modal-body').innerHTML=html;if(!$('#modal').open)$('#modal').showModal();}
 $('#modal-close').onclick=()=>$('#modal').close();
@@ -38,6 +40,7 @@ function markDirty(){dirty=true;$('#save-state').textContent='Unsaved changes';r
 function changed(){markDirty();renderer.setScene(scene);worldEditor.refresh();viewport.refresh();}
 let historyTrimmed = false;
 function checkpoint(label = 'Edit scene') {
+  scripts.stop();
   undo.push({scene: clone(scene), selected, label});
   if (undo.length > 60) { undo.shift(); historyTrimmed = true; }
   redo = [];
@@ -64,6 +67,7 @@ function refreshHistory() {
 
 function jumpHistory(index) {
   if (index === undo.length || saving || manipulating) return;
+  scripts.stop();
   const revision = scene.revision;
   const from = index < undo.length ? undo : redo;
   const to = from === undo ? redo : undo;
@@ -80,6 +84,7 @@ function jumpHistory(index) {
   renderScene();
 }
 function renderScene(){
+  scripts.refresh();
   $('#scene-name').value=scene.name;
   $('#dimensions').textContent=`${scene.width} × ${scene.height}`;$('#scrub').max=scene.duration;
   $('#timeline-ticks').replaceChildren(...[0, .25, .5, .75, 1].map(frac => {
@@ -94,6 +99,7 @@ function showPage(page, {focus = true} = {}) {
   if (page === currentPage) return;
   viewport.finish(true);
   viewport.holdHand(false);
+  scripts.stop();
   currentPage = page;
   for (const button of pageButtons) {
     const isCurrent = button.dataset.page === page;
@@ -123,6 +129,7 @@ async function selectScene(id, {reload = false} = {}) {
   if (dirty && !await call('confirm', {message: 'Discard unsaved changes to this scene?'})) return false;
   const item = state.scenes.find(item => item.id === id);
   if (!item) return false;
+  scripts.stop();
   scene = clone(item);
   selected = scene.layers.at(-1)?.id;
   dirty = false;
@@ -436,6 +443,7 @@ for (const button of document.querySelectorAll('[data-dock]')) {
       tab.setAttribute('aria-pressed', String(active));
       document.getElementById(tab.getAttribute('aria-controls')).hidden = !active;
     }
+    if (button.dataset.dock !== 'scripts') scripts.stop();
     refreshHistory();
   };
 }
@@ -650,7 +658,7 @@ async function poll(){
     syncDesktopSummary();
     if(signature!==lastSignature){
       const incoming=state.scenes.find(s=>s.id===scene.id);
-      if(!dirty&&incoming&&incoming.revision!==scene.revision){scene=clone(incoming);if(!scene.layers.some(l=>l.id===selected))selected=scene.layers.at(-1)?.id;if(currentPage==='editor')renderScene();}
+      if(!dirty&&incoming&&incoming.revision!==scene.revision){scripts.stop();scene=clone(incoming);if(!scene.layers.some(l=>l.id===selected))selected=scene.layers.at(-1)?.id;if(currentPage==='editor')renderScene();}
       else if(!dirty&&!incoming&&state.scenes.length){await selectScene(state.scenes[0].id);}
       else if(dirty&&(!incoming||incoming.revision!==scene.revision)){$('#save-state').textContent='External change · reload or save a copy';}
       if(currentPage==='editor')renderScenePicker();

@@ -22,6 +22,9 @@ dev = ["pytest>=8"]
 luma-wallpaper = "wallpaper_maker.app:main"
 luma-mcp = "wallpaper_maker.mcp_server:main"
 
+[tool.setuptools.packages.find]
+include = ["wallpaper_maker", "wallpaper_maker.*"]
+
 [tool.setuptools.package-data]
 wallpaper_maker = ["web/*", "web/vendor/*"]
 

@@ -224,3 +224,22 @@
   font-size: 9px;
   font-variant-numeric: tabular-nums;
 }
+
+#script-dock { padding: 10px; min-height: 0; overflow: auto; }
+#script-dock label { display: block; margin: 4px 0 7px; color: var(--text); }
+.script-code { position: relative; height: clamp(150px, 24vh, 360px); background: var(--field); }
+.script-code pre, .script-code textarea {
+  position: absolute; inset: 0; margin: 0; padding: 8px; width: 100%; height: 100%;
+  border: 1px solid var(--line); border-radius: 4px; font: 12px/1.5 monospace;
+  white-space: pre; tab-size: 2; overflow: scroll; letter-spacing: normal;
+}
+.script-code pre { pointer-events: none; color: var(--text); }
+.script-code .token { color: var(--accent); }
+.script-code .comment, #script-help { color: var(--muted); }
+.script-code textarea { resize: none; background: transparent; color: transparent; caret-color: var(--text); }
+.script-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.script-actions button { padding: 5px 8px; }
+#script-console { padding: 8px; min-height: 3em; max-height: 9em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--field); }
+#script-input { position: absolute; inset: 0; z-index: 20; }
+.inspector:has(#script-dock:not([hidden])) > :is(.properties-title,#properties) { display:none; }
+#editor-viewport:has(#script-input:not([hidden])) #selection-frame { visibility: hidden; }

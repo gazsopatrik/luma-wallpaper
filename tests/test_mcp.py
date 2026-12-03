@@ -33,6 +33,12 @@ def test_real_stdio_client_session(tmp_path):
                 assert apply.isError  # no desktop app is running for this isolated library
                 invalid = await session.call_tool("create_scene", {"name": "Invalid", "layers": [{"type": "exec", "command": "bad"}]})
                 assert invalid.isError
+                contract = await session.read_resource("luma://scripting/v1")
+                assert json.loads(contract.contents[0].text)["properties"]["3d"]["opacity"] == [0, 1]
+                updated["script"] = {"api_version": 1, "source": "console.log('agent')"}
+                scripted = await session.call_tool("update_scene", {"scene": updated})
+                assert not scripted.isError
+                assert not any("approve" in tool.name for tool in tools.tools)
                 guide = await session.read_resource("luma://3d-guide")
                 assert "skeletal" in guide.contents[0].text
                 model_path = tmp_path / "animated.glb"
