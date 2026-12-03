@@ -71,3 +71,12 @@ def test_pointer_uses_window_coordinates_and_fullscreen_pause(monkeypatch):
     ctrl.pause_reason = 'fullscreen application'
     Controller.pointer(ctrl)
     assert len(messages) == 2
+
+
+def test_packaged_game_imports_with_reviewable_source(tmp_path):
+    examples = Path(__file__).resolve().parents[1] / "examples"
+    store = Store(tmp_path)
+    game = store.import_bundle(str(examples / "petal-catch.luma"))
+    assert game.name == "Petal Catch"
+    assert game.script.source == (examples / "scripts/petal-catch.js").read_text()
+    assert not store.script_approved(game)

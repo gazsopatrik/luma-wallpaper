@@ -9,3 +9,7 @@ Select **Nezuko · move & resize** in the layer list. Drag in the preview to mov
 The image layers have no cursor parallax or camera drift. Petals and glimmers animate. You can also disable mouse parallax globally in **Preferences**.
 
 The artwork is AI-generated fan art of Nezuko Kamado from *Demon Slayer*. The scene demonstrates importing artwork created with an external image-generation tool; Luma does not generate images itself.
+
+## Petal Catch
+
+Import [Petal Catch](petal-catch.luma) and choose **Editor → Script → Run** to approve the game. Catch petals with the pointer or arrow keys. Press R after three misses to restart. [Game source](scripts/petal-catch.js) · [Scripting API](../docs/scripting.md)

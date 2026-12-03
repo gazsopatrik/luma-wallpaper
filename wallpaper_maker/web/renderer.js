@@ -108,8 +108,8 @@ class SceneRenderer {
       const frame=this.world3d.frame(this.time,t,this.pointer,this.canvas.width,this.canvas.height);
       c.drawImage(frame,0,0,w,h);
     }
-    for (const layer of this.scene.layers) {
-      const patch = this.scripting?.worker && this.scripting.overrides.get('2d/' + layer.id);
+    for (const layer of this.scripting?.drawLayers ?? this.scene.layers) {
+      const patch = this.scripting?.worker && this.scripting.overrides.get(layer.runtimeId || '2d/' + layer.id);
       if (!(patch?.visible ?? layer.visible)) continue;
       c.save();
       c.globalAlpha = patch?.opacity ?? this.value(layer, 'opacity', t); c.globalCompositeOperation = layer.blend;
@@ -117,11 +117,21 @@ class SceneRenderer {
       c.translate((patch?.x ?? this.value(layer, 'x', t)) / 100 * w + this.pointer.x * layer.parallax, (patch?.y ?? this.value(layer, 'y', t)) / 100 * h + this.pointer.y * layer.parallax);
       c.rotate((patch?.rotation ?? this.value(layer, 'rotation', t)) * Math.PI / 180);
       const scale = patch?.scale ?? this.value(layer, 'scale', t); c.scale(scale, scale);
-      this.layer(c, layer, w, h, this.time * layer.speed); c.restore();
+      this.layer(c, patch ? {...layer,...patch} : layer, w, h, this.time * layer.speed); c.restore();
     }
   }
   layer(c, l, w, h, t) {
-    if (l.type === 'gradient') {
+    if (l.type === 'rect' || l.type === 'ellipse' || l.type === 'sprite') {
+      const width = w * l.width / 100, height = h * l.height / 100;
+      c.fillStyle = l.color;
+      if (l.type === 'rect') c.fillRect(-width/2,-height/2,width,height);
+      else if (l.type === 'ellipse') {
+        c.beginPath(); c.ellipse(0,0,width/2,height/2,0,0,2*Math.PI); c.fill();
+      } else {
+        const image = this.media.get(l.asset);
+        if (image?.naturalWidth) c.drawImage(image,-width/2,-height/2,width,height);
+      }
+    } else if (l.type === 'gradient') {
       const g = c.createLinearGradient(0, -h/2, w*.15, h/2);
       g.addColorStop(0, l.color); g.addColorStop(1, l.color2); c.fillStyle = g; c.fillRect(-w/2, -h/2, w, h);
     } else if (l.type === 'aurora') {

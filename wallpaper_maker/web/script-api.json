@@ -4,9 +4,16 @@
     "on": "on(event, handler)",
     "set": "set(layer, properties)",
     "clear": "clear(layer, property)",
-    "every": "every(seconds, handler)"
+    "every": "every(seconds, handler)",
+    "add": "add(type, properties = {})",
+    "sprite": "sprite(imageLayer, properties = {})",
+    "remove": "remove(layer)",
+    "order": "order(layer, zeroBasedIndex)",
+    "get": "get(layer, property)",
+    "move": "move(layer, dx, dy, dz = 0)",
+    "overlaps": "overlaps(a, b)"
   },
-  "layers": "Frozen array of {id, name, kind}. IDs are prefixed with 2d/ or 3d/.",
+  "layers": "Frozen snapshot of current handles {id, name, kind, type}. Runtime layer IDs start with runtime/.",
   "events": {
     "start": [],
     "tick": [
@@ -59,7 +66,14 @@
         0,
         1
       ],
-      "visible": "boolean"
+      "visible": "boolean",
+      "text": "string:160",
+      "color": "hex",
+      "color2": "hex",
+      "font_size": [
+        8,
+        160
+      ]
     },
     "3d": {
       "x": [
@@ -105,5 +119,34 @@
       "visible": "boolean"
     }
   },
-  "approval": "MCP may edit scene.script through update_scene. Only the local editor can approve execution."
+  "approval": "MCP may edit scene.script through update_scene. Only the local editor can approve execution.",
+  "runtimeTypes": [
+    "rect",
+    "ellipse",
+    "text",
+    "sprite"
+  ],
+  "runtimeDefaults": {
+    "x": 50,
+    "y": 50,
+    "width": 5,
+    "height": 5,
+    "rotation": 0,
+    "scale": 1,
+    "opacity": 1,
+    "visible": true,
+    "text": "",
+    "color": "#ffffff",
+    "font_size": 48
+  },
+  "shapeProperties": {
+    "width": [
+      0.01,
+      100
+    ],
+    "height": [
+      0.01,
+      100
+    ]
+  }
 }

@@ -10,10 +10,21 @@ export class ScriptRuntime {
   }
   start(scene) {
     this.stop();
-    const targets = [
-      ...scene.layers.map(layer => ({id:'2d/' + layer.id, name:layer.name, kind:'2d'})),
-      ...(scene.world?.objects || []).map(obj => ({id:'3d/' + obj.id, name:obj.name, kind:'3d'})),
-    ];
+    this.drawLayers = scene.layers.slice();
+    const targets = scene.layers.map(layer => {
+      const {x,y,rotation,scale,opacity,visible,color,color2,text,font_size} = layer;
+      return {id:'2d/' + layer.id, name:layer.name, kind:'2d', type:layer.type,
+        base:{x,y,rotation,scale,opacity,visible,color,color2,text,font_size}};
+    });
+    for (const obj of scene.world?.objects || []) {
+      const base = {opacity:obj.opacity,visible:obj.visible};
+      for (const [i,axis] of ['x','y','z'].entries()) {
+        base[axis] = obj.position[i];
+        base['rotation_'+axis] = obj.rotation[i];
+        base['scale_'+axis] = obj.scale[i];
+      }
+      targets.push({id:'3d/' + obj.id,name:obj.name,kind:'3d',type:obj.type,base});
+    }
     try {
       const worker = new Worker(new URL('./script-worker.js', import.meta.url));
       this.worker = worker;
@@ -26,15 +37,35 @@ export class ScriptRuntime {
         clearTimeout(this.watchdog);
         this.busy = false;
         if (data.error) return this.fail(data.error);
-        for (const [id,key,value] of data.writes) {
-          const patch = this.overrides.get(id) || Object.create(null);
-          if (value === null) delete patch[key]; else patch[key] = value;
-          this.overrides.set(id,patch);
-        }
+        if (data.defaults) this.defaults = data.defaults;
+        for (const command of data.writes) this.apply(...command);
         for (const line of data.logs) this.report(line);
       };
       this.send({init:true, source:scene.script.source, targets, events:[{type:'start'}]}, 3000);
     } catch (error) { this.fail(error.message); }
+  }
+  apply(id,key,value) {
+    if (key === '@add') {
+      const [type,source] = value;
+      const template = type === 'sprite' ? this.renderer.scene.layers.find(layer => '2d/' + layer.id === source) : null;
+      this.drawLayers.push({...this.defaults, id, type, runtimeId:id, asset:template?.asset,
+        blend:'source-over', parallax:0, speed:1});
+      return;
+    }
+    if (key === '@order' || key === '@remove') {
+      if (id.startsWith('3d/')) {
+        this.overrides.set(id,{visible:false});
+        return;
+      }
+      const index = this.drawLayers.findIndex(layer => (layer.runtimeId || '2d/' + layer.id) === id);
+      const [layer] = this.drawLayers.splice(index,1);
+      if (key === '@order') this.drawLayers.splice(value,0,layer);
+      else this.overrides.delete(id);
+      return;
+    }
+    const patch = this.overrides.get(id) || Object.create(null);
+    if (value === null) delete patch[key]; else patch[key] = value;
+    this.overrides.set(id,patch);
   }
   fail(message) {
     this.stop();
@@ -53,7 +84,8 @@ export class ScriptRuntime {
     this.queue.length = 0;
     this.lastPointer = this.pendingPointer = null;
     this.elapsed = 0;
-    if (this.overrides.size) {
+    if (this.drawLayers) {
+      this.drawLayers = null;
       this.overrides.clear();
       this.renderer.draw();
     }

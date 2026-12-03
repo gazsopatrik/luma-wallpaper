@@ -3,14 +3,73 @@ importScripts('vendor/quickjs.js');
 let api;
 
 // Installed in the guest. The caller treats all returned data as untrusted.
-function installAPI(targets, events) {
+function installAPI(targets, events, defaults) {
   const handlers = new Map();
   let writes = [], logs = [], count = 0;
   const timers = [];
   let now = 0;
+  let serial = 0;
+  let layers = targets.map(({base,...descriptor}) => Object.freeze(descriptor));
+  const bases = new Map(targets.map(t => [t.id,t.base]));
+  const patches = new Map();
+  function write(id, key, value) {
+    if (writes.length >= 128) throw Error('128 commands per batch');
+    writes.push([id,key,value]);
+  }
+  function live(layer) {
+    if (!bases.has(layer?.id)) throw Error('Unknown or removed layer');
+    return layer.id;
+  }
+  function spawn(type, props, source = null) {
+    const id = 'runtime/' + (++serial);
+    const handle = Object.freeze({id, name:type, kind:'2d', type});
+    write(id,'@add',[type,source]);
+    bases.set(id,defaults);
+    const first3d = layers.findIndex(layer => layer.kind === '3d');
+    layers.splice(first3d < 0 ? layers.length : first3d,0,handle);
+    luma.set(handle,props);
+    return handle;
+  }
   globalThis.luma = Object.freeze({
     version: 1,
-    layers: Object.freeze(targets.map(Object.freeze)),
+    get layers() { return Object.freeze(layers.slice()); },
+    add(type, properties = {}) { return spawn(type,properties); },
+    sprite(image, properties = {}) { return spawn('sprite',properties,live(image)); },
+    remove(layer) {
+      const id = live(layer);
+      write(id,'@remove',null);
+      layers = layers.filter(item => item.id !== id);
+      bases.delete(id);
+      patches.delete(id);
+    },
+    order(layer,index) {
+      const id = live(layer);
+      const count = layers.filter(item => item.kind === '2d').length;
+      if (layer.kind !== '2d' || !Number.isInteger(index) || index < 0 || index >= count)
+        throw Error('Expected a 2D draw index');
+      write(id,'@order',index);
+      const previous = layers.findIndex(item => item.id === id);
+      layers.splice(index,0,layers.splice(previous,1)[0]);
+    },
+    get(layer,key) {
+      const id = live(layer);
+      const base = bases.get(id);
+      return patches.get(id)?.get(key) ?? (Object.hasOwn(base,key) ? base[key] : undefined);
+    },
+    move(layer,dx,dy,dz = 0) {
+      const position = {x:this.get(layer,'x') + dx,y:this.get(layer,'y') + dy};
+      if (layer.kind === '3d') position.z = this.get(layer,'z') + dz;
+      this.set(layer,position);
+    },
+    overlaps(a,b) {
+      for (const layer of [a,b]) {
+        live(layer);
+        if (!layer.id.startsWith('runtime/') || layer.type === 'text') throw Error('Collision requires sized runtime shapes or sprites');
+      }
+      return [['x','width'],['y','height']].every(([axis,size]) =>
+        2*Math.abs(this.get(a,axis)-this.get(b,axis)) <=
+        this.get(a,size)*this.get(a,'scale') + this.get(b,size)*this.get(b,'scale'));
+    },
     on(event, handler) {
       if (!events.includes(event) || typeof handler !== 'function' || ++count > 32)
         throw Error('Expected a supported event and at most 32 handlers');
@@ -23,11 +82,13 @@ function installAPI(targets, events) {
       timers.push({seconds, handler, due:now + seconds});
     },
     set(layer, properties) {
+      const id = live(layer);
+      if (!patches.has(id)) patches.set(id,new Map());
       for (const [key,value] of Object.entries(properties)) {
-        if (writes.length >= 128) throw Error('128 property writes per batch');
-        if (value !== null && typeof value !== 'boolean' && !Number.isFinite(value))
-          throw Error('Expected a finite number, boolean, or null');
-        writes.push([layer.id, key, value]);
+        if (key.startsWith('@') || (value !== null && typeof value !== 'boolean' &&
+            typeof value !== 'string' && !Number.isFinite(value))) throw Error('Invalid property value');
+        write(id,key,value);
+        patches.get(id).set(key,value);
       }
     },
     clear(layer, key) { this.set(layer, {[key]:null}); },
@@ -53,7 +114,7 @@ function installAPI(targets, events) {
   };
 }
 
-let vm, dispatch, targets, deadline;
+let vm, dispatch, targets, deadline, runtimeCount = 0;
 function unwrap(result) {
   if (!result.error) return result.value;
   const error = result.error;
@@ -72,15 +133,39 @@ function validate(raw) {
   const [writes, logs] = JSON.parse(raw);
   if (!Array.isArray(writes) || writes.length > 128 || !Array.isArray(logs) || logs.length > 8)
     throw Error('Invalid script output');
-  for (const [id, key, value] of writes) {
+  for (const command of writes) {
+    if (!Array.isArray(command) || command.length !== 3) throw Error('Invalid layer command');
+    const [id,key,value] = command;
     const layer = targets.get(id);
-    const bounds = api.properties[layer?.kind];
-    if (!layer || typeof key !== 'string' || !Object.hasOwn(bounds,key))
-      throw Error('Unknown layer or property: ' + String(key).slice(0,64));
+    if (key === '@add') {
+      if (typeof id !== 'string' || !/^runtime\/[1-9]\d{0,14}$/.test(id) || layer || runtimeCount >= 48 ||
+          !Array.isArray(value) || value.length !== 2) throw Error('Invalid spawn or 48 runtime layers exceeded');
+      const [type, source] = value;
+      if (!api.runtimeTypes.includes(type) || (type === 'sprite' ?
+          targets.get(source)?.type !== 'image' : source !== null)) throw Error('Invalid runtime layer type or sprite source');
+      targets.set(id,{kind:'2d',type});
+      runtimeCount++;
+      continue;
+    }
+    if (!layer || typeof key !== 'string') throw Error('Unknown layer');
+    if (key === '@remove' && value === null) {
+      targets.delete(id);
+      if (id.startsWith('runtime/')) runtimeCount--;
+      continue;
+    }
+    if (key === '@order' && layer.kind === '2d' && Number.isInteger(value) && value >= 0 &&
+        value < [...targets.values()].filter(item => item.kind === '2d').length) continue;
+    const bounds = api.properties[layer.kind];
+    const rule = Object.hasOwn(bounds,key) ? bounds[key] :
+      id.startsWith('runtime/') && Object.hasOwn(api.shapeProperties,key) ? api.shapeProperties[key] : undefined;
+    if (!rule) throw Error('Unknown property: ' + key.slice(0,64));
     if (value === null) continue;
-    if (key === 'visible' ? typeof value !== 'boolean' :
-        !Number.isFinite(value) || value < bounds[key][0] || value > bounds[key][1])
-      throw Error('Invalid value for ' + key);
+    let valid;
+    if (rule === 'boolean') valid = typeof value === 'boolean';
+    else if (rule === 'hex') valid = typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
+    else if (rule === 'string:160') valid = typeof value === 'string' && value.length <= 160;
+    else valid = Number.isFinite(value) && value >= rule[0] && value <= rule[1];
+    if (!valid) throw Error('Invalid value for ' + key);
   }
   if (logs.some(line => typeof line !== 'string' || line.length > 256)) throw Error('Invalid console output');
   return {writes,logs};
@@ -98,7 +183,7 @@ self.onmessage = async ({data}) => {
       vm = runtime.newContext();
       deadline = performance.now() + 40;
       targets = new Map(data.targets.map(layer => [layer.id,layer]));
-      dispatch = unwrap(vm.evalCode('(' + installAPI.toString() + ')(' + JSON.stringify(data.targets) + ',' + JSON.stringify(Object.keys(api.events)) + ')'));
+      dispatch = unwrap(vm.evalCode('(' + installAPI.toString() + ')(' + JSON.stringify(data.targets) + ',' + JSON.stringify(Object.keys(api.events)) + ',' + JSON.stringify(api.runtimeDefaults) + ')'));
       unwrap(vm.evalCode(data.source, 'wallpaper.js', {type:'global'})).dispose();
     }
     deadline = performance.now() + 8;
@@ -107,7 +192,9 @@ self.onmessage = async ({data}) => {
       const output = unwrap(vm.callFunction(dispatch,vm.undefined,events));
       try {
         if (vm.typeof(output) !== 'string') throw Error('Invalid result');
-        self.postMessage(validate(vm.getString(output)));
+        const result = validate(vm.getString(output));
+        if (data.init) result.defaults = api.runtimeDefaults;
+        self.postMessage(result);
       } finally { output.dispose(); }
     } finally { events.dispose(); }
   } catch (error) {
