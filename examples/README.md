@@ -13,3 +13,7 @@ The artwork is AI-generated fan art of Nezuko Kamado from *Demon Slayer*. The sc
 ## Petal Catch
 
 Import [Petal Catch](petal-catch.luma) and choose **Editor → Script → Run** to approve the game. Catch petals with the pointer or arrow keys. Press R after three misses to restart. [Game source](scripts/petal-catch.js) · [Scripting API](../docs/scripting.md)
+
+## Switchyard 04
+
+Import [Switchyard 04](switchyard-04.luma) and choose **Editor → Script → Run**. Five crates travel through an inspection gate and a switchable conveyor junction. Press **P** to pause the line, **D** to route arriving crates to the other bay, and **S** to change belt speed. The three panels along the bottom also respond to clicks in the preview. [Simulation source](scripts/switchyard.js)
