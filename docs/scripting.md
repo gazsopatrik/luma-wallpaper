@@ -2,7 +2,7 @@
 
 Open a scene in **Editor → Script**, paste a JavaScript example, and choose **Run**. Review the source in the native approval dialog. Click the preview canvas to try mouse buttons or keys. **Stop** ends the editor session and restores the authored pose. **Save** stores the source with the scene. When you apply an approved scene, the wallpaper player starts its own session. **Revoke approval** stops that scene’s scripts in the desktop windows and previews.
 
-Try [a breathing animation](../examples/scripts/breathe.js), [pointer interaction](../examples/scripts/pointer.js), or [a timed beacon with keyboard controls](../examples/scripts/beacon.js). In the beacon example, press H to hide the subject and V to restore its authored visibility.
+Try [a breathing animation](../examples/scripts/breathe.js), [pointer interaction](../examples/scripts/pointer.js), or [a timed beacon with keyboard controls](../examples/scripts/beacon.js). The beacon timer intentionally pulses opacity. For a steady layer, use [keyboard visibility](../examples/scripts/keyboard-visibility.js). H hides the frontmost 2D layer and V shows it.
 
 ## API version 1
 

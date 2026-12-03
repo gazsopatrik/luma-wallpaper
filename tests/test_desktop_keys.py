@@ -10,8 +10,8 @@ import pytest
 
 @pytest.mark.skipif(sys.platform != "linux" or not os.getenv("DISPLAY") or not shutil.which("Xephyr"),
                     reason="requires X11 and Xephyr")
-@pytest.mark.parametrize("use_xi2", [False, True])
-def test_keys_reach_only_the_focused_desktop(monkeypatch, use_xi2):
+@pytest.mark.parametrize("use_xi2,proxy", [(False, False), (True, False), (True, True)])
+def test_keys_reach_only_the_focused_desktop(monkeypatch, use_xi2, proxy):
     from Xlib import X, XK, Xatom, display
     from Xlib.ext import xtest, xinput
     from wallpaper_maker.desktop_keys import DesktopKeys
@@ -34,10 +34,14 @@ def test_keys_reach_only_the_focused_desktop(monkeypatch, use_xi2):
                 w.map()
                 return w
             desk, app, wallpaper = window("DESKTOP"), window("NORMAL"), window("DESKTOP")
+            receiver = desk
+            if proxy:
+                receiver = desk.create_window(-1, -1, 1, 1, 0, 0, X.InputOnly, X.CopyFromParent)
+                receiver.map()
             if use_xi2:
                 desk.change_attributes(event_mask=0)
                 shell.xinput_query_version()
-                desk.xinput_select_events([(xinput.AllMasterDevices, xinput.KeyPressMask | xinput.KeyReleaseMask)])
+                receiver.xinput_select_events([(xinput.AllMasterDevices, xinput.KeyPressMask | xinput.KeyReleaseMask)])
             root.change_property(shell.intern_atom("_NET_CLIENT_LIST"), Xatom.WINDOW, 32,
                                  [desk.id, app.id, wallpaper.id])
             shell.sync()
@@ -45,7 +49,7 @@ def test_keys_reach_only_the_focused_desktop(monkeypatch, use_xi2):
             try:
                 listener.refresh({wallpaper.id})
                 listener.display.sync()
-                assert listener.windows == {desk.id}
+                assert listener.windows == {desk.id, receiver.id}
                 def press(target):
                     target.set_input_focus(X.RevertToParent, X.CurrentTime)
                     code = shell.keysym_to_keycode(XK.string_to_keysym("h"))
@@ -56,12 +60,12 @@ def test_keys_reach_only_the_focused_desktop(monkeypatch, use_xi2):
                     return list(listener.read())
                 assert press(app) == []
                 assert press(wallpaper) == []
-                assert press(desk) == [{"type":"keydown","key":"h","repeat":False},
+                assert press(receiver) == [{"type":"keydown","key":"h","repeat":False},
                                        {"type":"keyup","key":"h","repeat":False}]
                 # The shell still receives the keys.
                 received = [shell.next_event() for _ in range(shell.pending_events())]
                 if use_xi2:
-                    assert any(getattr(e, "evtype", None) == xinput.KeyPress and e.data.event.id == desk.id for e in received)
+                    assert any(getattr(e, "evtype", None) == xinput.KeyPress and e.data.event.id == receiver.id for e in received)
                 else:
                     assert any(e.type == X.KeyPress and e.window.id == desk.id for e in received)
             finally:

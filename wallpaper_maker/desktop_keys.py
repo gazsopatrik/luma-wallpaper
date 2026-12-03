@@ -49,6 +49,12 @@ class DesktopKeys:
                 types = window.get_full_property(self.window_type, Xatom.ATOM)
                 if types and self.desktop_type in types.value:
                     desktop_ids.add(wid)
+                    # GTK sends desktop keys to an offscreen input-only focus
+                    # proxy. XI2 stops propagation when GTK selects it there.
+                    for child in window.query_tree().children:
+                        geometry = child.get_geometry()
+                        if (geometry.x, geometry.y, geometry.width, geometry.height, geometry.depth) == (-1, -1, 1, 1, 0):
+                            desktop_ids.add(child.id)
             except error.BadWindow:
                 continue  # Window closed after the WM published the list.
         for wid in self.windows ^ desktop_ids:
