@@ -243,3 +243,9 @@
 #script-input { position: absolute; inset: 0; z-index: 20; }
 .inspector:has(#script-dock:not([hidden])) > :is(.properties-title,#properties) { display:none; }
 #editor-viewport:has(#script-input:not([hidden])) #selection-frame { visibility: hidden; }
+
+#live-inspector { padding: .6rem 0; border-top: 1px solid var(--line); }
+#live-inspector summary { cursor:pointer; color:var(--accent); }
+#live-inspector select { max-width:100%; }
+#control-json { width:100%; box-sizing:border-box; font-family:monospace; color:var(--text); background:var(--field); border:1px solid var(--line); }
+#live-inspector pre { white-space:pre-wrap; overflow-wrap:anywhere; font-size:11px; }

@@ -80,3 +80,51 @@ def test_packaged_game_imports_with_reviewable_source(tmp_path):
     assert game.name == "Petal Catch"
     assert game.script.source == (examples / "scripts/petal-catch.js").read_text()
     assert not store.script_approved(game)
+
+
+def test_desktop_click_routes_to_one_approved_display(monkeypatch):
+    from types import SimpleNamespace
+    from PySide6.QtCore import QPoint, QRect
+    from wallpaper_maker.app import Controller, QCursor
+
+    left, right = [], []
+    def window(rect, sends):
+        return SimpleNamespace(geometry=lambda: rect, ready=True, paused=False, script_allowed=True,
+                               web=SimpleNamespace(page=lambda: SimpleNamespace(runJavaScript=sends.append)))
+    keys = SimpleNamespace(primary_button=lambda: 'pointerdown', read=lambda: [])
+    controller = SimpleNamespace(desktop_clicks=False, desktop_keys=keys, pause_reason='', wallpapers={
+        'left': window(QRect(-1000, 0, 1000, 600), left),
+        'right': window(QRect(0, 100, 1000, 500), right)})
+    monkeypatch.setattr(QCursor, 'pos', lambda: QPoint(500, 350))
+    Controller.route_desktop_keys(controller)
+    assert not left and not right
+    controller.desktop_clicks = True
+    Controller.route_desktop_keys(controller)
+    assert not left
+    assert right == ['player.scripting.input({"type": "pointerdown", "button": 0, "x": 0.5, "y": 0.5})']
+    controller.wallpapers['right'].script_allowed = False
+    Controller.route_desktop_keys(controller)
+    assert len(right) == 1
+    controller.wallpapers['right'].script_allowed = True
+    controller.pause_reason = 'fullscreen application'
+    Controller.route_desktop_keys(controller)
+    assert len(right) == 1
+
+
+def test_wallpaper_controls_are_local_validated_and_merge(tmp_path):
+    store = Store(tmp_path)
+    scene = store.import_bundle(str(Path(__file__).resolve().parents[1] / 'examples/switchyard-04.luma'))
+    original = scene.model_dump()
+    assert scene.script.source == (Path(__file__).resolve().parents[1] / 'examples/scripts/switchyard.js').read_text()
+    store.save_controls(scene.id, {'ink':'#aabbcc'})
+    store.save_controls(scene.id, {'pace':1.4})
+    saved = store.settings().wallpaper_controls[scene.id]
+    assert scene.script.control_values(saved) == {'ink':'#aabbcc','pace':1.4,'route':'Main bay'}
+    for invalid in [{'pace':3},{'ink':'orange'},{'route':'Elsewhere'},{'unexpected':1}]:
+        with pytest.raises(ValueError):
+            store.save_controls(scene.id, invalid)
+    assert store.settings().wallpaper_controls[scene.id] == saved
+    assert store.get(scene.id).model_dump() == original
+    assert not store.script_approved(scene)
+    store.delete(scene.id)
+    assert scene.id not in store.settings().wallpaper_controls

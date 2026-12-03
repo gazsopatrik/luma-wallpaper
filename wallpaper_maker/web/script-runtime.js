@@ -1,3 +1,5 @@
+import {resolvedControl} from './wallpaper-controls.js';
+
 // One session per interactive renderer. Thumbnails and exports never allocate a VM.
 export class ScriptRuntime {
   constructor(renderer, report = () => {}) {
@@ -8,8 +10,11 @@ export class ScriptRuntime {
     this.queue = [];
     this.elapsed = 0;
   }
-  start(scene) {
+  start(scene, values = {}) {
     this.stop();
+    this.controlSpecs = scene.script.controls || {};
+    this.controlValues = Object.fromEntries(Object.entries(this.controlSpecs).map(([id,spec])=>[id,resolvedControl(spec,values[id])]));
+    this.pendingControls = new Map();
     this.drawLayers = scene.layers.slice();
     const targets = scene.layers.map(layer => {
       const {x,y,rotation,scale,opacity,visible,color,color2,text,font_size} = layer;
@@ -25,6 +30,7 @@ export class ScriptRuntime {
       }
       targets.push({id:'3d/' + obj.id,name:obj.name,kind:'3d',type:obj.type,base});
     }
+    this.descriptors = new Map(targets.map(item=>[item.id,item]));
     try {
       const worker = new Worker(new URL('./script-worker.js', import.meta.url));
       this.worker = worker;
@@ -41,18 +47,31 @@ export class ScriptRuntime {
         for (const command of data.writes) this.apply(...command);
         for (const line of data.logs) this.report(line);
       };
-      this.send({init:true, source:scene.script.source, targets, events:[{type:'start'}]}, 3000);
+      this.send({init:true, source:scene.script.source, targets, controls:this.controlValues, events:[{type:'start'}]}, 3000);
     } catch (error) { this.fail(error.message); }
   }
   apply(id,key,value) {
+    if (key === '@instance') {
+      const template = this.descriptors.get(value);
+      this.renderer.world3d?.spawnInstance(id,value.slice(3));
+      this.descriptors.set(id,{...template,id,name:template.name+' copy'});
+      return;
+    }
     if (key === '@add') {
       const [type,source] = value;
       const template = type === 'sprite' ? this.renderer.scene.layers.find(layer => '2d/' + layer.id === source) : null;
+      this.descriptors.set(id,{id,name:type,type,kind:'2d',base:this.defaults});
       this.drawLayers.push({...this.defaults, id, type, runtimeId:id, asset:template?.asset,
         blend:'source-over', parallax:0, speed:1});
       return;
     }
     if (key === '@order' || key === '@remove') {
+      if (key === '@remove') this.descriptors.delete(id);
+      if (id.startsWith('instance/')) {
+        this.renderer.world3d?.dropInstance(id);
+        this.overrides.delete(id);
+        return;
+      }
       if (id.startsWith('3d/')) {
         this.overrides.set(id,{visible:false});
         return;
@@ -85,6 +104,9 @@ export class ScriptRuntime {
     this.lastPointer = this.pendingPointer = null;
     this.elapsed = 0;
     if (this.drawLayers) {
+      this.descriptors.clear();
+      const world = this.renderer.world3d;
+      if (world) for (const id of world.instances.keys()) world.dropInstance(id);
       this.drawLayers = null;
       this.overrides.clear();
       this.renderer.draw();
@@ -96,14 +118,31 @@ export class ScriptRuntime {
     this.lastPointer = this.pendingPointer = {type:'pointermove', x,y};
   }
   input(event) {
-    if (this.worker && this.renderer.playing && this.queue.length < 16) this.queue.push(event);
+    if (!this.worker || !this.renderer.playing || this.queue.length >= 16) return;
+    if (event.type === 'pointerdown' || event.type === 'pointerup') {
+      const hit = this.renderer.world3d?.pick(event.x,event.y);
+      event = {...event,target:hit ? (hit.startsWith('instance/') ? hit : '3d/'+hit) : null};
+    }
+    this.queue.push(event);
+    this.onInput?.(event);
+  }
+  setControls(values) {
+    if (!this.worker) return;
+    for (const [key,override] of Object.entries(values)) {
+      if (!Object.hasOwn(this.controlSpecs,key)) continue;
+      const value = resolvedControl(this.controlSpecs[key],override);
+      if (this.controlValues[key] === value) continue;
+      this.controlValues[key] = value;
+      this.pendingControls.set(key,{type:'control',key,value});
+    }
   }
   tick(delta) {
     if (!this.worker) return;
     this.elapsed += delta;
     this.time += delta;
     if (this.busy || this.elapsed < .05) return;
-    const events = this.queue.splice(0);
+    const events = [...this.pendingControls.values(), ...this.queue.splice(0)];
+    this.pendingControls.clear();
     if (this.pendingPointer) events.push(this.pendingPointer);
     this.pendingPointer = null;
     events.push({type:'tick',time:this.time,delta:this.elapsed,loopTime:this.renderer.loopTime});

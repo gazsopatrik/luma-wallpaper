@@ -180,9 +180,37 @@ class World3D(StrictModel):
         return self
 
 
+class WallpaperControl(StrictModel):
+    label: str = Field(min_length=1, max_length=60)
+    type: Literal["slider", "choice", "color"]
+    default: float | str
+    min: float = 0
+    max: float = 100
+    options: list[Annotated[str, Field(min_length=1, max_length=60)]] = Field(default_factory=list, max_length=24)
+
+    def accepts(self, value):
+        if self.type == "slider":
+            return type(value) in (float, int) and self.min <= value <= self.max
+        if self.type == "choice":
+            return value in self.options
+        import re
+        return isinstance(value, str) and re.fullmatch(r"#[a-fA-F0-9]{6}", value) is not None
+
+    @model_validator(mode="after")
+    def valid_default(self):
+        if self.min >= self.max or not self.accepts(self.default):
+            raise ValueError("Invalid control range or default")
+        return self
+
+
 class SceneScript(StrictModel):
     api_version: Literal[1] = 1
     source: str = Field(max_length=16384)
+    controls: dict[Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,31}$")], WallpaperControl] = Field(default_factory=dict, max_length=16)
+
+    def control_values(self, overrides):
+        return {key: overrides[key] if key in overrides and spec.accepts(overrides[key]) else spec.default
+                for key, spec in self.controls.items()}
 
 
 class Scene(StrictModel):
@@ -236,6 +264,8 @@ class Settings(StrictModel):
     pause_fullscreen: bool = True
     pause_battery: bool = False
     mouse_parallax: bool = True
+    desktop_clicks: bool = False
+    wallpaper_controls: dict[str, dict[str, float | str]] = Field(default_factory=dict)
     playlist: list[str] = Field(default_factory=list, max_length=100)
     playlist_minutes: int = Field(default=15, ge=1, le=1440)
     palette_mode: Literal["wallpaper", "stock", "custom"] = "wallpaper"

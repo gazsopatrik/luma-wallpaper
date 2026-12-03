@@ -11,9 +11,12 @@
     "order": "order(layer, zeroBasedIndex)",
     "get": "get(layer, property)",
     "move": "move(layer, dx, dy, dz = 0)",
-    "overlaps": "overlaps(a, b)"
+    "overlaps": "overlaps(a, b)",
+    "prefab": "prefab([authored3DPrimitive,...]).spawn(dx,dy,dz) \u2192 {parts, move, remove}",
+    "trigger": "trigger(layer, bounds, handler) \u2192 unsubscribe",
+    "controls": "read-only snapshot of current wallpaper control values"
   },
-  "layers": "Frozen snapshot of current handles {id, name, kind, type}. Runtime layer IDs start with runtime/.",
+  "layers": "Frozen snapshot of current handles {id, name, kind, type}. Generated overlays use runtime/<n>, generated primitive parts use instance/<n>.",
   "events": {
     "start": [],
     "tick": [
@@ -28,12 +31,14 @@
     "pointerdown": [
       "x",
       "y",
-      "button"
+      "button",
+      "target"
     ],
     "pointerup": [
       "x",
       "y",
-      "button"
+      "button",
+      "target"
     ],
     "keydown": [
       "key",
@@ -42,6 +47,10 @@
     "keyup": [
       "key",
       "repeat"
+    ],
+    "control": [
+      "key",
+      "value"
     ]
   },
   "properties": {
@@ -148,5 +157,11 @@
       0.01,
       100
     ]
-  }
+  },
+  "triggerZones": {
+    "box": "{x:[min,max], y:[min,max], z:[min,max]} (omit z in 2D)",
+    "sphere": "{center:[x,y,z], radius:number} (use [x,y] in 2D)"
+  },
+  "instanceLimits": {"partsPerGroup":8,"liveParts":24,"newPartsPerBatch":16,"activeTriggers":32},
+  "wallpaperControls": "scene.script.controls maps up to 16 IDs to slider, choice or color definitions. Read luma://schema for the fields and luma.controls for the current session values."
 }

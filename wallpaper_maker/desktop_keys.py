@@ -22,6 +22,8 @@ class DesktopKeys:
         self.windows = set()
         self.core_windows = set()
         self.held = {}
+        self.button_down = None
+        self.desktop_press = False
         try:
             if not self.display.has_extension("XInputExtension"):
                 raise RuntimeError("The X server has no XInput extension")
@@ -76,6 +78,21 @@ class DesktopKeys:
         self.held = {slot: key for slot, key in self.held.items() if slot[0] in desktop_ids}
         self.windows = desktop_ids
         self.display.flush()
+
+    def primary_button(self):
+        # Polling does not grab the pointer or alter button delivery to icons.
+        pointer = self.root.query_pointer()
+        down = bool(pointer.mask & X.Button1Mask)
+        previous, self.button_down = self.button_down, down
+        if previous is None or previous == down:
+            return None
+        on_desktop = getattr(pointer.child, "id", None) in self.windows
+        if down:
+            self.desktop_press = on_desktop
+            return "pointerdown" if on_desktop else None
+        notify = self.desktop_press and on_desktop
+        self.desktop_press = False
+        return "pointerup" if notify else None
 
     def read(self):
         # No root event selection, passive grabs, or raw device events. Another

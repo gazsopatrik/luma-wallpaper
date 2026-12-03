@@ -1,5 +1,6 @@
 import './three-renderer.js';
 import './renderer.js';
+import {wallpaperControls} from './wallpaper-controls.js';
 import {scriptPanel} from './script-panel.js';
 import {WorldEditor} from './editor-3d.js';
 import {applyAppPalette} from './theme.js';
@@ -32,7 +33,11 @@ let previewPlaying = true;
 const call = (action,payload={}) => new Promise((resolve,reject)=>bridge.request(action,JSON.stringify(payload),raw=>{
   const result=JSON.parse(raw); result.ok ? resolve(result.data) : reject(new Error(result.error));
 }));
-const scripts = scriptPanel({renderer, getScene:() => scene, call, checkpoint, markDirty, setPreviewPlaying});
+const scripts = scriptPanel({renderer, getControls:item => state.settings.wallpaper_controls?.[item.id] || {}, getScene:() => scene, call, checkpoint, markDirty, setPreviewPlaying,modal});
+$('#wallpaper-controls').onclick = () => wallpaperControls(state,modal,async (id,values)=>{
+  state.settings = await call('wallpaper_controls',{scene_id:id,values});
+  if (scene?.id === id) renderer.scripting.setControls(values);
+});
 function toast(message) {$('#toast').textContent=message;$('#toast').classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('#toast').classList.remove('show'),5000);}
 function modal(title,html) {$('#modal-title').textContent=title;$('#modal-body').innerHTML=html;if(!$('#modal').open)$('#modal').showModal();}
 $('#modal-close').onclick=()=>$('#modal').close();
@@ -159,6 +164,7 @@ function renderCards(){
     return;
   }
   libraryNeedsRender = false;
+  $('#wallpaper-controls').hidden = !state.scenes.some(s => Object.keys(s.script?.controls || {}).length);
   thumbs.forEach(r=>r.dispose());thumbs=[];const query=$('#search').value.toLowerCase();
   const scenes=state.scenes.filter(s=>s.name.toLowerCase().includes(query));$('#cards').replaceChildren();
   $('#collection-count').textContent=state.scenes.length;

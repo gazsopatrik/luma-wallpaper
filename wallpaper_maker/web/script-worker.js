@@ -3,12 +3,13 @@ importScripts('vendor/quickjs.js');
 let api;
 
 // Installed in the guest. The caller treats all returned data as untrusted.
-function installAPI(targets, events, defaults) {
+function installAPI(targets, events, defaults, controls) {
   const handlers = new Map();
   let writes = [], logs = [], count = 0;
   const timers = [];
   let now = 0;
   let serial = 0;
+  const sensors = new Set();
   let layers = targets.map(({base,...descriptor}) => Object.freeze(descriptor));
   const bases = new Map(targets.map(t => [t.id,t.base]));
   const patches = new Map();
@@ -32,13 +33,63 @@ function installAPI(targets, events, defaults) {
   }
   globalThis.luma = Object.freeze({
     version: 1,
+    get controls() { return Object.freeze({...controls}); },
     get layers() { return Object.freeze(layers.slice()); },
+    prefab(parts) {
+      if (!Array.isArray(parts) || !parts.length || parts.length > 8) throw Error('A prefab needs 1–8 primitive parts');
+      const templates = parts.map(part => ({part,base:bases.get(live(part))}));
+      return Object.freeze({spawn(dx=0,dy=0,dz=0) {
+        const members = templates.map(({part,base}) => {
+          const id = 'instance/'+(++serial);
+          write(id,'@instance',live(part));
+          const member = Object.freeze({...part,id});
+          bases.set(id,base);
+          layers.push(member);
+          luma.move(member,dx,dy,dz);
+          return member;
+        });
+        return Object.freeze({parts:Object.freeze(members),
+          move(x,y,z=0) { for (const member of members) luma.move(member,x,y,z); },
+          remove() { for (const member of members) luma.remove(member); }
+        });
+      }});
+    },
+    trigger(layer, zone, handler) {
+      live(layer);
+      const axes = layer.kind === '3d' ? ['x','y','z'] : ['x','y'];
+      let contains;
+      if (zone.radius !== undefined) {
+        const {center,radius} = zone;
+        if (!Array.isArray(center) || center.length !== axes.length || !center.every(Number.isFinite) ||
+            !Number.isFinite(radius) || radius <= 0) throw Error('Expected center coordinates and a positive radius');
+        contains = () => axes.reduce((sum,axis,i) => sum + (luma.get(layer,axis)-center[i])**2,0) <= radius**2;
+      } else {
+        const limits = axes.map(axis => zone[axis]);
+        if (limits.some(pair => !Array.isArray(pair) || pair.length !== 2 ||
+            !pair.every(Number.isFinite) || pair[0] > pair[1])) throw Error('Invalid trigger bounds');
+        contains = () => axes.every((axis,i) => {
+          const v = luma.get(layer,axis);
+          return v >= limits[i][0] && v <= limits[i][1];
+        });
+      }
+      if (sensors.size >= 32 || typeof handler !== 'function') throw Error('Trigger limit or invalid handler');
+      const sensor = {layer, inside:false, test() {
+        const inside = contains();
+        if (inside !== this.inside) {
+          this.inside = inside;
+          handler({type:inside?'enter':'exit',layer});
+        }
+      }};
+      sensors.add(sensor);
+      return () => sensors.delete(sensor);
+    },
     add(type, properties = {}) { return spawn(type,properties); },
     sprite(image, properties = {}) { return spawn('sprite',properties,live(image)); },
     remove(layer) {
       const id = live(layer);
       write(id,'@remove',null);
       layers = layers.filter(item => item.id !== id);
+      for (const sensor of sensors) if (sensor.layer.id === id) sensors.delete(sensor);
       bases.delete(id);
       patches.delete(id);
     },
@@ -99,6 +150,7 @@ function installAPI(targets, events, defaults) {
   const parse = JSON.parse;
   return batch => {
     for (const {type, ...data} of parse(batch)) {
+      if (type === 'control') controls[data.key] = data.value;
       if (type === 'tick') {
         now = data.time;
         for (const timer of timers) if (now >= timer.due) {
@@ -107,6 +159,7 @@ function installAPI(targets, events, defaults) {
         }
       }
       for (const handler of handlers.get(type) || []) handler(data);
+      if (type === 'tick') for (const sensor of [...sensors]) if (sensors.has(sensor)) sensor.test();
     }
     const result = JSON.stringify([writes,logs]);
     writes = []; logs = [];
@@ -114,7 +167,7 @@ function installAPI(targets, events, defaults) {
   };
 }
 
-let vm, dispatch, targets, deadline, runtimeCount = 0;
+let vm, dispatch, targets, deadline, runtimeCount = 0, instanceCount = 0;
 function unwrap(result) {
   if (!result.error) return result.value;
   const error = result.error;
@@ -131,12 +184,23 @@ function unwrap(result) {
 function validate(raw) {
   if (typeof raw !== 'string' || raw.length > 32768) throw Error('Script output limit exceeded');
   const [writes, logs] = JSON.parse(raw);
+  let newParts = 0;
   if (!Array.isArray(writes) || writes.length > 128 || !Array.isArray(logs) || logs.length > 8)
     throw Error('Invalid script output');
   for (const command of writes) {
     if (!Array.isArray(command) || command.length !== 3) throw Error('Invalid layer command');
     const [id,key,value] = command;
     const layer = targets.get(id);
+    if (key === '@instance') {
+      const original = targets.get(value);
+      if (++newParts > 16) throw Error('At most 16 new instance parts per batch');
+      if (typeof id !== 'string' || !/^instance\/[1-9]\d{0,14}$/.test(id) || layer || instanceCount >= 24 ||
+          !original || !value.startsWith('3d/') || !['box','sphere','plane','torus','cone','cylinder','knot','icosahedron'].includes(original.type))
+        throw Error('Expected an authored 3D primitive and at most 24 live instance parts');
+      targets.set(id,{kind:'3d',type:original.type});
+      instanceCount++;
+      continue;
+    }
     if (key === '@add') {
       if (typeof id !== 'string' || !/^runtime\/[1-9]\d{0,14}$/.test(id) || layer || runtimeCount >= 48 ||
           !Array.isArray(value) || value.length !== 2) throw Error('Invalid spawn or 48 runtime layers exceeded');
@@ -151,6 +215,7 @@ function validate(raw) {
     if (key === '@remove' && value === null) {
       targets.delete(id);
       if (id.startsWith('runtime/')) runtimeCount--;
+      if (id.startsWith('instance/')) instanceCount--;
       continue;
     }
     if (key === '@order' && layer.kind === '2d' && Number.isInteger(value) && value >= 0 &&
@@ -183,7 +248,7 @@ self.onmessage = async ({data}) => {
       vm = runtime.newContext();
       deadline = performance.now() + 40;
       targets = new Map(data.targets.map(layer => [layer.id,layer]));
-      dispatch = unwrap(vm.evalCode('(' + installAPI.toString() + ')(' + JSON.stringify(data.targets) + ',' + JSON.stringify(Object.keys(api.events)) + ',' + JSON.stringify(api.runtimeDefaults) + ')'));
+      dispatch = unwrap(vm.evalCode('(' + installAPI.toString() + ')(' + JSON.stringify(data.targets) + ',' + JSON.stringify(Object.keys(api.events)) + ',' + JSON.stringify(api.runtimeDefaults) + ',' + JSON.stringify(data.controls || {}) + ')'));
       unwrap(vm.evalCode(data.source, 'wallpaper.js', {type:'global'})).dispose();
     }
     deadline = performance.now() + 8;

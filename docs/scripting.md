@@ -21,7 +21,8 @@ A scene has one optional program. Top-level JavaScript runs once. Variables capt
 | `start` | Empty object, after top-level setup |
 | `tick` | `time` in active session seconds, `delta` in seconds since the previous dispatch, and `loopTime` from the renderer in scene seconds |
 | `pointermove` | `x` and `y` in the range 0–1, measured from the top left of the scene |
-| `pointerdown`, `pointerup` | Same coordinates plus DOM-style numeric `button` (0 for primary) |
+| `pointerdown`, `pointerup` | Same coordinates plus numeric `button` (0 for primary) and `target`, the ID of the nearest visible 3D mesh under the pointer, or `null` on a miss |
+| `control` | `key` and the new `value` when someone applies wallpaper controls |
 | `keydown`, `keyup` | `key` and boolean `repeat` from the focused preview or a supported X11 desktop |
 
 | Target | Writable properties |
@@ -53,17 +54,64 @@ const token = luma.add('ellipse', {x: 25, y: 40, width: 3, height: 5, color: '#f
 luma.on('pointermove', ({x, y}) => luma.set(token, {x: x * 100, y: y * 100}));
 ```
 
-Each session can have 48 generated overlays alive at once. Removing one frees its slot. Creation, removal, ordering, and each individual property write share the 128-command batch budget. A rejected batch ends the session and restores the authored view. The 3D API supports moving, changing and removing existing objects. New game graphics are 2D overlays and can be drawn over a 3D scene.
+Each session can have 48 generated overlays alive at once. Removing one frees its slot. Creation, removal, ordering, and each individual property write share the 128-command batch budget. A rejected batch ends the session and restores the authored view. Runtime 3D parts use a separate budget.
+
+## Interactive 3D scenes
+
+Import [Switchyard 04](../examples/switchyard-04.luma) and run its script. Click the side loading hood to switch the route, or click the feed hood to stage a spare crate. In **Editor → Script → Live inspector**, select a crate to see its authored coordinates and the values the simulation writes. Clicking a 3D object selects it in the inspector. The recent input list helps diagnose which object or key received an event.
+
+| API | Behavior |
+| --- | --- |
+| `luma.prefab([part, ...]).spawn(dx, dy, dz)` | Create copies of 1–8 authored primitive meshes, offset from their authored positions in world units. The returned group exposes `parts`, relative `move(dx, dy, dz)` and `remove()`. Parts share template geometry and have independent transforms and opacity. |
+| `luma.trigger(layer, zone, handler)` | Sample the layer center after each simulation tick. The handler receives `{type, layer}` once on entry and once on exit. The return value unsubscribes. Removing the layer also removes its triggers. |
+| `luma.controls` | Read a snapshot of the current values of the scene’s declared controls. Listen for `control` to update a running simulation. |
+
+A rectangular zone uses inclusive bounds such as `{x:[-3,-2], y:[1,2], z:[-0.5,0.5]}`. A round zone uses `{center:[0,1,0], radius:2}`. Omit the third dimension for a 2D layer. Coordinates follow `luma.get`, including script overrides. A layer starting inside emits an entry on its first tick. A fast object can cross a small zone between samples. These tests use the object's center. For contact between two sized 2D game shapes use `luma.overlaps`.
+
+```js
+const crate = luma.layers.find(layer => layer.id === '3d/crate-0');
+const band = luma.layers.find(layer => layer.id === '3d/band-0');
+const kit = luma.prefab([crate, band]);
+let spare;
+luma.on('pointerdown', ({button, target}) => {
+  if (button !== 0 || target !== '3d/feed-hood') return;
+  if (spare) { spare.remove(); spare = null; }
+  else spare = kit.spawn(2, -0.99, 2.1);
+});
+```
+
+A session supports 24 live instance parts, up to 16 new parts per batch and 32 active triggers. Prefabs support the built-in geometric primitives. GLB hierarchies, lights, rigid-body physics and keyframe playback on runtime copies are outside this version. Use `3d/<id>` for authored objects and the returned `part.id` for a copy. 2D overlays can handle the normalized coordinates directly.
+
+## Creator-defined wallpaper controls
+
+In **Editor → Script → Edit wallpaper controls**, enter definitions, apply them and save the scene. The definitions and defaults travel in the project. Anyone using the scene can open **My wallpapers → Wallpaper controls**, select the wallpaper and apply personal values. These choices stay in the local library. A running script receives changes on its next active tick and keeps its variables.
+
+```json
+{
+  "pace": {"type":"slider","label":"Belt speed","min":0.4,"max":2,"default":1},
+  "route": {"type":"choice","label":"Output bay","options":["Main bay","Side bay"],"default":"Main bay"},
+  "ink": {"type":"color","label":"Counter color","default":"#d7e8d9"}
+}
+```
+
+```js
+let speed = luma.controls.pace;
+luma.on('control', ({key, value}) => {
+  if (key === 'pace') speed = value;
+});
+```
+
+Declare up to 16 controls in `scene.script.controls`. IDs start with a lowercase letter and may contain lowercase letters, digits and underscores, up to 32 characters. Each control needs a label and valid default. Colors use six-digit hex. Choices support up to 24 options.
 
 ## Desktop behavior
 
 A spanned wallpaper has one session and one coordinate space covering the virtual desktop. Repeated wallpapers have independent sessions. Cursor movement is sampled inside each window and coalesced to the latest position. Mouse-driven scripts explicitly request that interaction, independently of the camera parallax preference.
 
-On Zorin GNOME/X11, click an empty part of the desktop to focus it, then press a key. Each approved, playing wallpaper receives the desktop-icon window’s key events, including both monitors in repeat mode. The shell still receives the keys. Typing in other applications and Ctrl, Alt, or Super shortcuts are excluded. This path requires an X11 shell with desktop-icon windows. On macOS, use the focused preview for keyboard interaction. Mouse buttons remain available in the editor canvas and fullscreen preview. Playback pauses, including fullscreen, screen lock and battery pauses, suspend desktop ticks, timers, and input. Elapsed script time excludes the pause. Replacing the scene or its revision starts a fresh desktop session.
+On Zorin GNOME/X11, click an empty part of the desktop to focus it, then press a key. Each approved, playing wallpaper receives the desktop-icon window’s key events, including both monitors in repeat mode. The shell still receives the keys. Typing in other applications and Ctrl, Alt, or Super shortcuts are excluded. This path requires an X11 shell with desktop-icon windows. On macOS, use the focused preview for keyboard interaction. The editor canvas and fullscreen preview support mouse buttons. On X11, enable **Preferences → Playback → Send desktop clicks to approved wallpaper scripts** to forward primary clicks over the shell’s desktop windows. The shell still handles icon clicks and its right-click menu. Luma samples the primary button every 20 ms while enabled, so very short taps can be missed. Native macOS desktop clicks are currently unsupported. Playback pauses, including fullscreen, screen lock and battery pauses, suspend desktop ticks, timers, and input. Elapsed script time excludes the pause. Replacing the scene or its revision starts a fresh desktop session.
 
 ## Project format and tools
 
-The optional field in the bundle’s `scene.json` is `"script": {"api_version": 1, "source": "…"}`. Script-free bundles keep the existing format. Earlier releases with strict scene validation can open script-free exports. Remove the source and save before exporting for those releases.
+The optional field in the bundle’s `scene.json` is `"script": {"api_version": 1, "source": "…"}`. Script-free bundles keep the existing format. Earlier releases with strict scene validation can open script-free exports. Clear both the source and any control definitions and save before exporting for those releases.
 
 The [machine-readable API contract](../wallpaper_maker/web/script-api.json) is also served by MCP at `luma://scripting/v1`. The worker uses its event names and property bounds. An agent can read `luma://schema`, fetch a scene, set its script, and call `update_scene` with the current revision. Visual programming tools can generate the same event registrations and property writes. Approval is available only through the local editor.
 
@@ -81,7 +129,7 @@ Luma loads a bundled QuickJS WebAssembly engine in a dedicated worker for each r
 | Handlers and output | 32 subscriptions including timers, 128 property writes and 8 console messages per batch, 256 characters per message |
 | Backpressure | 16 queued button/key events plus the latest movement. Excess input is dropped. Console retains 50 messages. |
 
-A deadline, memory error, invalid command, or uncaught exception terminates that session. Scripts are synchronous. Promise jobs, external packages, persistent script storage, camera control and spawning 3D meshes are outside API v1. The memory budget covers guest allocations. The renderer, worker and WebAssembly runtime consume additional memory per active window. Native macOS desktop behavior requires verification on macOS.
+A deadline, memory error, invalid command, or uncaught exception terminates that session. Scripts are synchronous. Promise jobs, external packages, persistent script storage, camera control and loading new mesh assets at runtime are outside API v1. The memory budget covers guest allocations. The renderer, worker and WebAssembly runtime consume additional memory per active window. Native macOS desktop behavior requires verification on macOS.
 
 ## Verification and dependency provenance
 

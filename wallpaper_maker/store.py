@@ -125,9 +125,25 @@ class Store:
             settings.assignments = {monitor: sid for monitor, sid in settings.assignments.items() if sid != scene_id}
             settings.playlist = [sid for sid in settings.playlist if sid != scene_id]
             settings.wallpaper_palettes.pop(scene_id, None)
+            settings.wallpaper_controls.pop(scene_id, None)
             db.execute("UPDATE settings SET data=? WHERE id=1", (settings.model_dump_json(),))
             db.execute("DELETE FROM script_approvals WHERE scene_id=?", (scene_id,))
             db.execute("DELETE FROM scenes WHERE id=?", (scene_id,))
+
+    def save_controls(self, scene_id, values):
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT data FROM scenes WHERE id=?", (scene_id,)).fetchone()
+            if not row:
+                raise ValueError("Scene was removed")
+            scene = Scene.model_validate_json(row[0])
+            if not scene.script or any(k not in scene.script.controls or not scene.script.controls[k].accepts(v)
+                                       for k,v in values.items()):
+                raise ValueError("Control value does not match the scene")
+            settings = Settings.model_validate_json(db.execute("SELECT data FROM settings WHERE id=1").fetchone()[0])
+            settings.wallpaper_controls.setdefault(scene_id, {}).update(values)
+            db.execute("UPDATE settings SET data=? WHERE id=1", (settings.model_dump_json(),))
+            return settings
 
     def settings(self) -> Settings:
         with self.connect() as db:

@@ -78,6 +78,7 @@ export function openPreferences({state, sceneId, modal, call, toast, escape, onP
       <label><input type="checkbox" id="settings-fullscreen" ${settings.pause_fullscreen ? 'checked' : ''}> Pause wallpapers while a fullscreen application is active</label>
       <label><input type="checkbox" id="settings-battery" ${settings.pause_battery ? 'checked' : ''}> Pause on battery power</label>
       <label><input type="checkbox" id="settings-autostart" ${state.autostart ? 'checked' : ''}> Start in the tray when I sign in</label>
+      ${state.session === 'x11' ? `<label><input type="checkbox" id="settings-desktop-clicks" ${settings.desktop_clicks ? 'checked' : ''}> Send desktop clicks to approved wallpaper scripts</label>` : ''}
       <label><input type="checkbox" id="settings-parallax" ${settings.mouse_parallax !== false ? 'checked' : ''}> Move wallpaper with the mouse (parallax)</label>
       <h3>Playlist</h3>
       <p>Selected scenes rotate on all assigned monitors.</p>
@@ -206,6 +207,7 @@ export function openPreferences({state, sceneId, modal, call, toast, escape, onP
       pause_fullscreen: $('#settings-fullscreen').checked,
       pause_battery: $('#settings-battery').checked,
       mouse_parallax: $('#settings-parallax').checked,
+      desktop_clicks: $('#settings-desktop-clicks')?.checked ?? settings.desktop_clicks,
       playlist: [...dialog.querySelectorAll('#playlist-scenes input:checked')].map(input => input.value),
       playlist_minutes: Number(minutes.value),
     };

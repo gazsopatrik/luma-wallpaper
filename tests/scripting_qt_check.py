@@ -63,6 +63,9 @@ console.log('started');
     assert js(page, "document.querySelector('#save-state').textContent") == 'All changes saved'
     js(page, "document.querySelector('#script-input').dispatchEvent(new KeyboardEvent('keydown',{key:'a'}))")
     wait(page, "luma.renderer.scripting.overrides.get('2d/sample')?.visible === false")
+    js(page, "document.querySelector('#live-inspector').open = true")
+    wait(page, "document.querySelector('#inspect-events').textContent.includes('keydown a')")
+    assert js(page, "document.querySelector('#inspect-values').textContent.includes('true → false')")
     js(page, "document.querySelector('#script-stop').click()")
     assert js(page, "luma.renderer.scripting.overrides.size") == 0
     # Editing script text creates one document history entry. Undo restores the
@@ -74,6 +77,24 @@ console.log('started');
     js(page, "document.querySelector('#redo').click()")
     assert js(page, "luma.getScene().script.source") == "console.log(42)"
     assert not js(page, "Boolean(luma.renderer.scripting.worker)")
+    # Create a library control through the editor, then edit the source and save.
+    js(page, """document.querySelector('#script-definitions').click();
+        document.querySelector('#control-json').value = JSON.stringify({pace:{type:'slider',label:'Speed',min:0,max:3,default:1}});
+        document.querySelector('#control-apply').click()""")
+    wait(page, "luma.getScene().script.controls?.pace?.default === 1")
+    js(page, """input.value += ' '; input.dispatchEvent(new Event('input'));
+        document.querySelector('#save-scene').click()""")
+    wait(page, "document.querySelector('#save-state').textContent === 'All changes saved'")
+    assert store.get(scene.id).script.controls['pace'].max == 3
+    js(page, "document.querySelector('[data-page=library]').click()")
+    wait(page, "!document.querySelector('#wallpaper-controls').hidden")
+    js(page, """document.querySelector('#wallpaper-controls').click();
+        const speed = document.querySelector('#modal-body input[type=range]');
+        speed.value = '2'; speed.dispatchEvent(new Event('input'));
+        document.querySelector('#modal-body form button').click()""")
+    wait(page, "document.querySelector('#modal-body [role=status]').textContent === 'Controls saved'")
+    assert store.settings().wallpaper_controls[scene.id] == {'pace':2}
+    js(page, "document.querySelector('#modal-close').click()")
     widget = view()
     widget.show()
     widget.load(QUrl.fromLocalFile(str(WEB / "player.html")))
@@ -88,7 +109,7 @@ console.log('started');
     configure(source)
     wait(player, "player.scripting.overrides.get('2d/sample')?.x === 25")
     event = {"type":"keydown", "key":"h", "repeat":False}
-    host = SimpleNamespace(desktop_keys=SimpleNamespace(read=lambda: [event]), pause_reason="",
+    host = SimpleNamespace(desktop_clicks=False,desktop_keys=SimpleNamespace(read=lambda: [event]), pause_reason="",
                            wallpapers={"__span__": SimpleNamespace(ready=True, script_allowed=True,
                                                                    paused=False, web=widget)})
     Controller.route_desktop_keys(host)
@@ -198,6 +219,21 @@ luma.remove(source);
     assert '0 lives' in js(player,score)
     batch([dict(type='keydown',key='r')])
     assert '0 caught' in js(player,score) and '3 lives' in js(player,score)
+    configure("""
+const dot=luma.add('rect',{x:0,y:0});
+const label=luma.add('text');
+let transitions='';
+luma.trigger(dot,{center:[5,0],radius:1},e=>{
+  transitions+=e.type+' ';
+  luma.set(label,{text:transitions});
+});
+luma.on('keydown',e=>luma.set(dot,{x:Number(e.key)}));
+""")
+    wait(player,"player.scripting.drawLayers?.length===3")
+    for x,expected in [(5,'enter '),(6,'enter '),(9,'enter exit '),(5,'enter exit enter ')]:
+        js(player,"player.scripting.input("+json.dumps(dict(type='keydown',key=str(x)))+")")
+        wait(player,f"player.scripting.overrides.get('runtime/1').x==={x}")
+        assert js(player,"player.scripting.overrides.get('runtime/2').text")==expected
     if os.environ.get("LUMA_TEST_WEBGL"):
         scene.world = World3D(objects=[Object3D(id="sample")])
         configure("const mesh=luma.layers.find(l=>l.kind==='3d'); luma.set(mesh,{x:2,scale_y:3,rotation_z:90,opacity:.5,visible:false});")
@@ -208,6 +244,43 @@ luma.remove(source);
         assert js(player, "player.world3d.items.get('sample').material.opacity") == .5
         configure("", approved=False)
         wait(player, "player.world3d.items.get('sample').root.visible && player.world3d.items.get('sample').root.scale.y===1")
+        factory = store.import_bundle(str(examples.parent / 'switchyard-04.luma'))
+        scene = factory
+        args = [scene.model_dump(),store.assets.as_uri()+'/',30,False,True,{'pace':.5,'ink':'#abcdef','route':'Main bay'}]
+        js(player,'configure(...'+json.dumps(args)+')')
+        wait(player,"player.scripting.overrides.get('2d/counter')?.color === '#abcdef'")
+        # Project the real mesh into the canvas and send a pointer event through the picker.
+        js(player,"""window.clickMesh = id => {
+          const world=player.world3d, root=world.items.get(id).root;
+          const pos=root.position.clone().project(world.camera);
+          player.scripting.input({type:'pointerdown',button:0,x:(1+pos.x)/2,y:(1-pos.y)/2});
+        }; clickMesh('side-hood')""")
+        wait(player,"player.scripting.overrides.get('3d/vane')?.rotation_y===45")
+        js(player,"clickMesh('feed-hood')")
+        wait(player,"player.world3d.instances.size===2")
+        wait(player,"player.world3d.instances.values().next().value.root.position.z===2.1")
+        js(player,"player.scripting.input({type:'keydown',key:'b',repeat:false})")
+        wait(player,"player.world3d.instances.size===0")
+        js(player,"window.originalWorker=player.scripting.worker; player.scripting.setControls({ink:'#abcdef',route:'Side bay',pace:2});")
+        wait(player,"player.scripting.overrides.get('2d/key-1').text.includes('SIDE BAY')")
+        js(player,"player.scripting.setControls({ink:'#ab00ef',route:'Main bay',pace:1})")
+        wait(player,"player.scripting.overrides.get('2d/counter')?.color === '#ab00ef'")
+        assert js(player,"player.scripting.worker===originalWorker")
+        configure("""
+const parts = ['crate-0','band-0'].map(id=>luma.layers.find(layer=>layer.id==='3d/'+id));
+const group = luma.prefab(parts).spawn(1,0,1);
+group.move(3,0,2);
+""")
+        wait(player, "player.world3d.instances.size===2 && [...player.world3d.instances.values()].every(o=>o.root.position.x===-2 && o.root.position.z===3)")
+        configure("",approved=False)
+        assert js(player,"player.world3d.instances.size") == 0
+        configure("""
+const kit=luma.prefab([luma.layers.find(layer=>layer.id==='3d/crate-0')]);
+for(let i=0;i<16;i++)kit.spawn();
+luma.on('tick',()=>{ for(let i=0;i<9;i++)kit.spawn(); });
+""")
+        wait(player,"document.querySelector('#error').textContent.includes('24 live instance parts')")
+        assert js(player,"player.world3d.instances.size") == 0
     controller.timer.stop()
     controller.pointer_timer.stop()
     widget.hide()

@@ -77,6 +77,7 @@ class Wallpaper(QMainWindow):
         self.fps = fps
         self.paused = paused
         self.ready = False
+        self.control_values = {}
         self.script_allowed = False
         self._palette_sample = None
         self.monitor = screen
@@ -125,7 +126,8 @@ class Wallpaper(QMainWindow):
             if self.spanning:
                 document["width"], document["height"] = self.width(), self.height()
             self.script_allowed = self.store.script_approved(scene)
-            args = [document, self.store.assets.as_uri() + "/", fps, paused, self.script_allowed]
+            self.control_values = scene.script.control_values(self.store.settings().wallpaper_controls.get(scene.id, {})) if scene.script else {}
+            args = [document, self.store.assets.as_uri() + "/", fps, paused, self.script_allowed, self.control_values]
             self.web.page().runJavaScript("configure(" + ",".join(json.dumps(a) for a in args) + ")")
 
     def keyPressEvent(self, event):
@@ -264,6 +266,14 @@ class Bridge(QObject):
             if c.last_error:
                 raise ValueError(c.last_error)
             return True
+        if action == "wallpaper_controls":
+            settings = store.save_controls(p["scene_id"], p["values"])
+            c.sync()
+            for preview in c.previews:
+                if preview.scene.id == p["scene_id"] and preview.scene.script:
+                    values = preview.scene.script.control_values(settings.wallpaper_controls.get(preview.scene.id, {}))
+                    preview.web.page().runJavaScript("player.scripting.setControls(" + json.dumps(values) + ")")
+            return settings.model_dump()
         if action == "settings":
             result = store.update_settings(p["patch"], wallpaper_palette_changes=p.get("wallpaper_palette_changes"))
             if "autostart" in p:
@@ -323,6 +333,7 @@ class Controller(QObject):
         super().__init__()
         self.app, self.store = app, store
         self.initial_scene = initial_scene
+        self.desktop_clicks = False
         self.desktop_keys = None
         self.keyboard_error = ""
         self.mouse_parallax = True
@@ -422,6 +433,15 @@ class Controller(QObject):
         if not self.desktop_keys or self.pause_reason:
             return
         try:
+            button = self.desktop_keys.primary_button() if self.desktop_clicks else None
+            if button:
+                pos = QCursor.pos()
+                for window in self.wallpapers.values():
+                    rect = window.geometry()
+                    if window.ready and window.script_allowed and not window.paused and rect.contains(pos):
+                        event = {"type":button, "button":0, "x":(pos.x()-rect.x())/rect.width(),
+                                 "y":(pos.y()-rect.y())/rect.height()}
+                        window.web.page().runJavaScript("player.scripting.input(" + json.dumps(event) + ")")
             events = list(self.desktop_keys.read())
         except Exception as exc:
             self.keyboard_failure(exc)
@@ -458,6 +478,12 @@ class Controller(QObject):
                     if window.ready:
                         window.web.page().runJavaScript("player.pointer={x:0,y:0};player.draw()")
             self.mouse_parallax = settings.mouse_parallax
+            if self.desktop_clicks != settings.desktop_clicks:
+                self.desktop_clicks = settings.desktop_clicks
+                if self.desktop_keys:
+                    self.desktop_keys.button_down = None
+                    self.desktop_keys.desktop_press = False
+                self.pointer_timer.setInterval(20 if self.desktop_clicks else 50)
             polled_lock = desktop.screen_locked()
             if polled_lock is not None:
                 self.locked = polled_lock
@@ -490,6 +516,11 @@ class Controller(QObject):
                         window.setGeometry(geometry)
                     if geometry_changed or (window.scene.id, window.scene.revision, window.fps, window.paused) != (scene.id, scene.revision, settings.fps, paused):
                         window.configure(scene, settings.fps, paused)
+                    elif scene.script and window.ready:
+                        values = scene.script.control_values(settings.wallpaper_controls.get(scene.id, {}))
+                        if values != window.control_values:
+                            window.control_values = values
+                            window.web.page().runJavaScript("player.scripting.setControls(" + json.dumps(values) + ")")
             self.sync_desktop_keys()
             status = {"heartbeat": time.time(), "pid": os.getpid(), "desktop": desktop.desktop_name(), "session": desktop.session_type(), "monitors": self.monitors(), "active_windows": {name: int(w.winId()) for name, w in self.wallpapers.items()}, "pause_reason": self.pause_reason, "layout": "span" if spanning else "individual", "desktop_bounds": {"x": bounds.x(), "y": bounds.y(), "width": bounds.width(), "height": bounds.height()}, "mouse_parallax": self.mouse_parallax, "capabilities": ["span", "mouse_parallax_toggle"]}
             temporary = self.store.root / "runtime.tmp"

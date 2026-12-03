@@ -45,6 +45,7 @@ export class WorldRenderer {
     this.bloom=new UnrealBloomPass(new THREE.Vector2(1,1),.3,.4,1);this.composer.addPass(this.bloom);
     this.output=new OutputPass();this.composer.addPass(this.output);
     this.gpu.domElement.addEventListener('webglcontextlost', e=>{e.preventDefault();if(!this.disposed)this.owner.onError?.('3D graphics context lost. Reopen the scene to recover.');});
+    this.instances = new Map();
     this.target=new THREE.Vector3();this.raycaster=new THREE.Raycaster();
   }
   setScene(scene) {
@@ -143,6 +144,30 @@ export class WorldRenderer {
     if(this.orbit){this.orbit.target.copy(this.target);this.orbit.update();}
   }
   cameraPose(){return {position:this.camera.position.toArray(),target:(this.orbit?.target||this.target).toArray(),fov:this.camera.fov};}
+  spawnInstance(id, source) {
+    const original = this.items.get(source);
+    if (!original) return;
+    const root = original.root.clone();
+    root.userData.lumaId = id;
+    const material = original.material.clone();
+    root.traverse(node => { if (node.isMesh) node.material = material; });
+    this.instances.set(id,{root,material,original,data:original.data});
+    this.stage.add(root);
+  }
+  dropInstance(id) {
+    const item = this.instances.get(id);
+    if (!item) return;
+    this.stage.remove(item.root);
+    item.material.dispose();
+    this.instances.delete(id);
+  }
+  pick(x,y) {
+    const roots = [...this.items.values(),...this.instances.values()].filter(item=>item.root.visible).map(item=>item.root);
+    this.raycaster.setFromCamera(new THREE.Vector2(x*2-1,1-y*2),this.camera);
+    let mesh = this.raycaster.intersectObjects(roots,true)[0]?.object;
+    while (mesh && !mesh.userData.lumaId) mesh = mesh.parent;
+    return mesh?.userData.lumaId ?? null;
+  }
   frame(time,loopTime,pointer,width,height){
     if(this.disposed)return this.canvas;
     const factor=Math.min(1,2560/Math.max(width,height));width=Math.max(1,Math.round(width*factor));height=Math.max(1,Math.round(height*factor));
@@ -180,6 +205,25 @@ export class WorldRenderer {
       for(const [material,base]of item.originalOpacity){const alpha=base.opacity*opacity,transparent=base.transparent||opacity<1;if(material.transparent!==transparent){material.transparent=transparent;material.needsUpdate=true;}material.opacity=alpha;material.depthWrite=opacity<1?false:base.depthWrite;}
       item.mixer?.setTime(time*d.animation_speed);
     }
+    for (const [id,{root,data,material,original}] of this.instances) {
+      const patch = this.owner.scripting?.overrides.get(id) || {};
+      if (material.map !== original.material.map) {
+        material.map = original.material.map;
+        material.needsUpdate = true;
+      }
+      root.visible = patch.visible ?? data.visible;
+      for (const [i,axis] of ['x','y','z'].entries()) {
+        root.position[axis] = patch[axis] ?? data.position[i];
+        root.rotation[axis] = radians(patch['rotation_'+axis] ?? data.rotation[i]);
+        root.scale[axis] = patch['scale_'+axis] ?? data.scale[i];
+      }
+      material.opacity = patch.opacity ?? data.opacity;
+      if (material.transparent !== (material.opacity < 1)) {
+        material.transparent = material.opacity < 1;
+        material.needsUpdate = true;
+      }
+      material.depthWrite = !material.transparent;
+    }
     this.stage.updateMatrixWorld(true);
     if(this.data.bloom>0)this.composer.render();else this.gpu.render(this.stage,this.camera);
     return this.canvas;
@@ -200,9 +244,9 @@ export class WorldRenderer {
     this.pointerDown=e=>{this.down={x:e.clientX,y:e.clientY};};
     this.pointerUp=e=>{
       if(!this.editing||e.button!==0||this.transform.axis||!this.down||Math.hypot(e.clientX-this.down.x,e.clientY-this.down.y)>4)return;
-      const rect=element.getBoundingClientRect();this.raycaster.setFromCamera(new THREE.Vector2((e.clientX-rect.left)/rect.width*2-1,-(e.clientY-rect.top)/rect.height*2+1),this.camera);
-      const hits=this.raycaster.intersectObjects([...this.items.values()].filter(item=>item.root.visible).map(item=>item.root),true);
-      if(hits.length){let object=hits[0].object;while(object&&!object.userData.lumaId)object=object.parent;if(object)callbacks.select(object.userData.lumaId);}
+      const rect=element.getBoundingClientRect();
+      const id=this.pick((e.clientX-rect.left)/rect.width,(e.clientY-rect.top)/rect.height);
+      if (this.items.has(id)) callbacks.select(id);
     };
     element.addEventListener('pointerdown',this.pointerDown);element.addEventListener('pointerup',this.pointerUp);
   }
@@ -213,6 +257,7 @@ export class WorldRenderer {
     if(this.disposed)return;this.disposed=true;
     this.orbit?.dispose();this.transform?.dispose();
     this.element?.removeEventListener('pointerdown',this.pointerDown);this.element?.removeEventListener('pointerup',this.pointerUp);
+    for(const id of this.instances.keys())this.dropInstance(id);
     for(const item of this.items.values())this.remove(item);this.items.clear();
     this.bloom.dispose();this.output.dispose();this.composer.dispose();this.gpu.dispose();this.gpu.forceContextLoss();
   }

@@ -4,7 +4,28 @@ const cargo = Array.from({length:5}, (_,i) => ({
   box:parts.get('crate-'+i), band:parts.get('band-'+i),
   distance:i*2.35, side:false, crossed:false, delivered:false,
 }));
-let running = true, divert = false, fast = false;
+let running = true, divert = luma.controls.route === 'Side bay', fast = false;
+let pace = luma.controls.pace ?? 1;
+const scanning = new Set();
+for (const unit of cargo) {
+  luma.trigger(unit.box,{x:[-3.45,-2.35],y:[1,2],z:[-.5,.5]},({type,layer}) => {
+    if (type === 'enter') scanning.add(layer.id); else scanning.delete(layer.id);
+  });
+}
+// A packed spare on the loading apron is a two-mesh prefab.
+const kit = luma.prefab([parts.get('crate-0'),parts.get('band-0')]);
+let spare;
+function toggleSpare() {
+  if (spare) { spare.remove(); spare = null; }
+  else spare = kit.spawn(2,-.99,2.1);
+  console.log(spare?'Staged spare crate':'Cleared staging area');
+}
+luma.on('control',({key,value}) => {
+  if (key === 'pace') pace = value;
+  if (key === 'route') divert = value === 'Side bay';
+  if (key === 'ink') luma.set(parts.get('counter'),{color:value});
+  dirty = true;
+});
 let phase = 0, shipped = 0, sorted = 0, dirty = true;
 
 function command(index) {
@@ -15,11 +36,20 @@ function command(index) {
 }
 luma.on('keydown', ({key,repeat}) => {
   if (repeat) return;
+  if (key.toLowerCase() === 'b') toggleSpare();
   const index = ['p','d','s'].indexOf(key.toLowerCase());
   if (index >= 0) command(index);
 });
-luma.on('pointerdown', ({x,y,button}) => {
-  if (button !== 0 || y < .862 || y > .948) return;
+luma.on('pointerdown', ({x,y,button,target}) => {
+  if (button !== 0) return;
+  if (y < .862 || y > .948) {
+    if (target === '3d/vane' || target === '3d/side-hood') {
+      command(1);
+      console.log('Diverter → '+(divert?'side bay':'main bay'));
+    }
+    if (target === '3d/feed-hood') toggleSpare();
+    return;
+  }
   for (const [i,cx] of [.26,.5,.74].entries())
     if (Math.abs(x-cx) < .113) command(i);
 });
@@ -35,7 +65,7 @@ function display() {
 }
 
 function advance(dt) {
-  const speed = fast ? 3.2 : 1.6;
+  const speed = pace*(fast ? 3.2 : 1.6);
   phase += dt*speed;
   for (const unit of cargo) {
     unit.distance += dt*speed;
@@ -62,7 +92,7 @@ function advance(dt) {
     luma.set(parts.get('cleat-'+i),{x:-6 + (i + phase%1)});
   for (let i=0;i<4;i++)
     luma.set(parts.get('side-cleat-'+i),{z:-(i + phase%1)});
-  const load = cargo.some(unit => !unit.side && Math.abs(unit.distance-3.1)<.55);
+  const load = scanning.size > 0;
   luma.set(parts.get('scanner'),{y:load?1.98:2.27});
   luma.set(parts.get('scan-light'),{y:load?1.85:2.14});
 }
@@ -71,6 +101,7 @@ luma.on('start', () => {
     const panel = luma.add('rect',{x,y:90.5,width:22.6,height:8.6,color:'#203d43'});
     luma.order(panel,0);
   }
+  luma.set(parts.get('counter'),{color:luma.controls.ink ?? '#d7e8d9'});
   advance(0);
   display();
 });

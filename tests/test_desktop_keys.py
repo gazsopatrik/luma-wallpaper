@@ -68,6 +68,27 @@ def test_keys_reach_only_the_focused_desktop(monkeypatch, use_xi2, proxy):
                     assert any(getattr(e, "evtype", None) == xinput.KeyPress and e.data.event.id == receiver.id for e in received)
                 else:
                     assert any(e.type == X.KeyPress and e.window.id == desk.id for e in received)
+                desk.configure(stack_mode=X.Above)
+                desk.warp_pointer(50, 50)
+                shell.sync()
+                assert listener.primary_button() is None
+
+                def button(kind, code=1):
+                    xtest.fake_input(shell, kind, code)
+                    shell.sync()
+                    return listener.primary_button()
+
+                assert button(X.ButtonPress) == "pointerdown"
+                assert listener.primary_button() is None
+                assert button(X.ButtonRelease) == "pointerup"
+                assert button(X.ButtonPress, 3) is None
+                assert button(X.ButtonRelease, 3) is None
+                app.configure(stack_mode=X.Above)
+                shell.sync()
+                assert button(X.ButtonPress) is None
+                desk.configure(stack_mode=X.Above)
+                shell.sync()
+                assert button(X.ButtonRelease) is None
             finally:
                 listener.close()
                 shell.close()

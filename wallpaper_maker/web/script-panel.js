@@ -16,7 +16,7 @@ function highlight(source, pre) {
   pre.replaceChildren(fragment);
 }
 
-export function scriptPanel({renderer,getScene,call,checkpoint,markDirty,setPreviewPlaying}) {
+export function scriptPanel({renderer,getScene,call,checkpoint,markDirty,setPreviewPlaying,getControls,modal}) {
   const $ = id => document.getElementById(id);
   const input = $('script-source'), pre = $('script-highlight'), plane = $('script-input');
   const output = $('script-console');
@@ -36,6 +36,36 @@ export function scriptPanel({renderer,getScene,call,checkpoint,markDirty,setPrev
     log(message);
     if (error) controls(false);
   });
+  const inspector = $('live-inspector'), picker = $('inspect-target');
+  let recent = [], targetList = '', inspectorTimer;
+  function paintInspector() {
+    const descriptors = runtime.descriptors || new Map();
+    const signature = JSON.stringify([...descriptors.keys()]);
+    if (signature !== targetList) {
+      const current = picker.value;
+      targetList = signature;
+      picker.replaceChildren(...Array.from(descriptors, ([id,item])=>new Option(item.name,id)));
+      if (descriptors.has(current)) picker.value = current;
+    }
+    const item = descriptors.get(picker.value);
+    const patch = runtime.overrides.get(picker.value) || {};
+    $('inspect-values').textContent = item ? [item.id,...Object.keys({...item.base,...patch}).map(key=>
+      Object.hasOwn(patch,key) ? key+'   '+(item.base[key] ?? '—')+' → '+patch[key] : key+'   '+item.base[key])
+    ].join('\n') : 'Run a script to inspect its objects.';
+    $('inspect-events').textContent = recent.join('\n') || 'No input received';
+  }
+  inspector.ontoggle = () => {
+    clearInterval(inspectorTimer);
+    if (inspector.open) { paintInspector(); inspectorTimer = setInterval(()=>{
+      if (!inspector.closest('[hidden]')) paintInspector();
+    },250); }
+  };
+  picker.onchange = paintInspector;
+  runtime.onInput = event => {
+    recent.push([event.type,event.key ?? event.target ?? ''].join(' '));
+    recent = recent.slice(-6);
+    if (inspector.open && event.target) { paintInspector(); picker.value = event.target; }
+  };
   function stop() {
     generation++;
     if (runtime.worker) log('Stopped');
@@ -49,6 +79,7 @@ export function scriptPanel({renderer,getScene,call,checkpoint,markDirty,setPrev
     const scene = getScene();
     if (displayedId !== scene.id) {
       displayedId = scene.id;
+      recent = [];
       lines = [];
       output.textContent = '';
     }
@@ -62,7 +93,9 @@ export function scriptPanel({renderer,getScene,call,checkpoint,markDirty,setPrev
     if (!groupEdit) checkpoint('Edit scene script');
     groupEdit = true;
     stop();
-    getScene().script = input.value ? {api_version:1,source:input.value} : null;
+    const scene = getScene();
+    scene.script = input.value || Object.keys(scene.script?.controls || {}).length
+      ? {...scene.script,api_version:1,source:input.value} : null;
     highlight(input.value,pre);
     markDirty();
   });
@@ -74,14 +107,39 @@ export function scriptPanel({renderer,getScene,call,checkpoint,markDirty,setPrev
       if (!await call('approve_script',{scene})) { log('Approval cancelled'); return; }
       if (ticket !== generation || getScene().id !== scene.id || source !== input.value) return;
       lines = [];
+      recent = []; targetList = '';
       log('Running');
       setPreviewPlaying(true);
-      runtime.start(scene);
+      runtime.start(scene,getControls(scene));
       controls(Boolean(runtime.worker));
       if (runtime.worker) plane.focus();
     } catch (error) { log(error.message); }
   };
   $('script-stop').onclick = stop;
+  $('script-definitions').onclick = () => {
+    const scene = getScene();
+    modal('Wallpaper control definitions',
+      '<p>Define sliders, choices and colors for My wallpapers. Each key is available in luma.controls.</p><label for="control-json">Controls (JSON)</label><textarea id="control-json" rows="12" spellcheck="false"></textarea><p id="control-error" role="status"></p><button id="control-apply" class="primary">Apply definitions</button>');
+    const field = $('control-json');
+    field.value = JSON.stringify(scene.script?.controls || {},null,2);
+    const example = '{"pace":{"type":"slider","label":"Speed","min":0.5,"max":2,"default":1}}';
+    if (!Object.keys(scene.script?.controls || {}).length) {
+      field.value = '';
+      field.placeholder = example;
+    }
+    $('control-apply').onclick = async () => {
+      try {
+        const script = {...scene.script,api_version:1,source:input.value,controls:JSON.parse(field.value.trim() || '{}')};
+        const validated = await call('validate',{scene:{...scene,script}});
+        if (getScene() !== scene || !$('modal').open) return;
+        checkpoint('Edit wallpaper controls');
+        stop();
+        scene.script = script.source || Object.keys(script.controls).length ? validated.script : null;
+        markDirty();
+        $('modal').close();
+      } catch (error) { $('control-error').textContent = error.message; }
+    };
+  };
   $('script-revoke').onclick = async () => {
     stop();
     try { await call('revoke_script',{scene:getScene()}); log('Approval removed'); }
