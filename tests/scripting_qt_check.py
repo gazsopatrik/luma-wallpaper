@@ -3,6 +3,7 @@ import json
 import os
 import sys
 import time
+from types import SimpleNamespace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -85,6 +86,12 @@ console.log('started');
     assert not js(player, "Boolean(player.scripting.worker)")
     configure(source)
     wait(player, "player.scripting.overrides.get('2d/sample')?.x === 25")
+    event = {"type":"keydown", "key":"h", "repeat":False}
+    host = SimpleNamespace(desktop_keys=SimpleNamespace(read=lambda: [event]), pause_reason="",
+                           wallpapers={"__span__": SimpleNamespace(ready=True, script_allowed=True,
+                                                                   paused=False, web=widget)})
+    Controller.route_desktop_keys(host)
+    wait(player, "player.scripting.overrides.get('2d/sample')?.visible === false")
     js(player, "player.scripting.pointer(.75,.2)")
     wait(player, "player.scripting.overrides.get('2d/sample')?.opacity === .75")
     configure(source, paused=True)

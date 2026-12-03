@@ -22,7 +22,7 @@ A scene has one optional program. Top-level JavaScript runs once. Variables capt
 | `tick` | `time` in active session seconds, `delta` in seconds since the previous dispatch, and `loopTime` from the renderer in scene seconds |
 | `pointermove` | `x` and `y` in the range 0–1, measured from the top left of the scene |
 | `pointerdown`, `pointerup` | Same coordinates plus DOM-style numeric `button` (0 for primary) |
-| `keydown`, `keyup` | `key` and boolean `repeat` from the focused preview |
+| `keydown`, `keyup` | `key` and boolean `repeat` from the focused preview or a supported X11 desktop |
 
 | Target | Writable properties |
 | --- | --- |
@@ -36,7 +36,7 @@ The renderer applies overrides after keyframes and procedural transforms. Source
 
 A spanned wallpaper has one session and one coordinate space covering the virtual desktop. Repeated wallpapers have independent sessions. Cursor movement is sampled inside each window and coalesced to the latest position. Mouse-driven scripts explicitly request that interaction, independently of the camera parallax preference.
 
-The click-through desktop leaves mouse buttons, typing, and shortcuts with the operating system. Button and key events are available in the editor’s interactive canvas and focused fullscreen preview. Luma does not install a global keyboard hook. Playback pauses, including fullscreen, screen lock and battery pauses, suspend desktop ticks, timers, and input. Elapsed script time excludes the pause. Replacing the scene or its revision starts a fresh desktop session.
+On Zorin GNOME/X11, click an empty part of the desktop to focus it, then press a key. Each approved, playing wallpaper receives the desktop-icon window’s key events, including both monitors in repeat mode. The shell still receives the keys. Typing in other applications and Ctrl, Alt, or Super shortcuts are excluded. This path requires an X11 shell with desktop-icon windows. On macOS, use the focused preview for keyboard interaction. Mouse buttons remain available in the editor canvas and fullscreen preview. Playback pauses, including fullscreen, screen lock and battery pauses, suspend desktop ticks, timers, and input. Elapsed script time excludes the pause. Replacing the scene or its revision starts a fresh desktop session.
 
 ## Project format and tools
 

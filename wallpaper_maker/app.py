@@ -193,7 +193,7 @@ class Bridge(QObject):
                 dialog.setWindowTitle("Approve wallpaper script")
                 dialog.setTextFormat(Qt.TextFormat.PlainText)
                 dialog.setText(f"Allow this script in {scene.name}?")
-                dialog.setInformativeText("It can animate this scene and react to preview input. Review the source under Details.")
+                dialog.setInformativeText("It can animate this scene and react to desktop or preview input. Review the source under Details.")
                 dialog.setDetailedText(scene.script.source)
                 dialog.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel)
                 dialog.setDefaultButton(QMessageBox.StandardButton.Cancel)
@@ -323,6 +323,8 @@ class Controller(QObject):
         super().__init__()
         self.app, self.store = app, store
         self.initial_scene = initial_scene
+        self.desktop_keys = None
+        self.keyboard_error = ""
         self.mouse_parallax = True
         self.wallpapers = {}; self.previews = []; self.pause_reason = ""; self.last_error = ""
         self.quitting = False
@@ -342,7 +344,7 @@ class Controller(QObject):
         self.tray.activated.connect(lambda reason: self.show_editor() if reason == QSystemTrayIcon.ActivationReason.Trigger else None)
         self.tray.show()
         self.timer = QTimer(self); self.timer.timeout.connect(self.sync); self.timer.start(1500)
-        self.pointer_timer = QTimer(self); self.pointer_timer.timeout.connect(self.pointer); self.pointer_timer.start(50)
+        self.pointer_timer = QTimer(self); self.pointer_timer.timeout.connect(self.pointer); self.pointer_timer.timeout.connect(self.route_desktop_keys); self.pointer_timer.start(50)
         if not desktop.IS_MAC:
             QDBusConnection.sessionBus().connect("org.gnome.ScreenSaver", "/org/gnome/ScreenSaver", "org.gnome.ScreenSaver", "ActiveChanged", self, SLOT("screen_locked(bool)"))
         app.screenRemoved.connect(lambda screen: self.sync())
@@ -385,10 +387,51 @@ class Controller(QObject):
 
     def cleanup(self):
         self.timer.stop(); self.pointer_timer.stop()
+        self.close_desktop_keys()
         for wallpaper in self.wallpapers.values():
             wallpaper.close()
         self.wallpapers.clear()
         (self.store.root / "runtime.json").unlink(missing_ok=True)
+
+    def close_desktop_keys(self):
+        if self.desktop_keys:
+            self.desktop_keys.close()
+            self.desktop_keys = None
+
+    def keyboard_failure(self, exc):
+        self.close_desktop_keys()
+        if self.keyboard_error != str(exc):
+            self.keyboard_error = str(exc)
+            print(f"Desktop keyboard input unavailable: {exc}", file=sys.stderr)
+
+    def sync_desktop_keys(self):
+        if (desktop.session_type() != "x11" or self.pause_reason or
+                not any(w.ready and w.script_allowed for w in self.wallpapers.values())):
+            self.close_desktop_keys()
+            return
+        try:
+            from .desktop_keys import DesktopKeys
+            if self.desktop_keys is None:
+                self.desktop_keys = DesktopKeys()
+            self.desktop_keys.refresh({int(w.winId()) for w in self.wallpapers.values()})
+            self.keyboard_error = ""
+        except Exception as exc:
+            self.keyboard_failure(exc)
+
+    def route_desktop_keys(self):
+        if not self.desktop_keys or self.pause_reason:
+            return
+        try:
+            events = list(self.desktop_keys.read())
+        except Exception as exc:
+            self.keyboard_failure(exc)
+            return
+        if not events:
+            return
+        dispatch = f"{json.dumps(events)}.forEach(event => player.scripting.input(event))"
+        for wallpaper in self.wallpapers.values():
+            if wallpaper.ready and wallpaper.script_allowed and not wallpaper.paused:
+                wallpaper.web.page().runJavaScript(dispatch)
 
     def pointer(self):
         if self.pause_reason or not (self.mouse_parallax or any(w.script_allowed for w in self.wallpapers.values())):
@@ -447,6 +490,7 @@ class Controller(QObject):
                         window.setGeometry(geometry)
                     if geometry_changed or (window.scene.id, window.scene.revision, window.fps, window.paused) != (scene.id, scene.revision, settings.fps, paused):
                         window.configure(scene, settings.fps, paused)
+            self.sync_desktop_keys()
             status = {"heartbeat": time.time(), "pid": os.getpid(), "desktop": desktop.desktop_name(), "session": desktop.session_type(), "monitors": self.monitors(), "active_windows": {name: int(w.winId()) for name, w in self.wallpapers.items()}, "pause_reason": self.pause_reason, "layout": "span" if spanning else "individual", "desktop_bounds": {"x": bounds.x(), "y": bounds.y(), "width": bounds.width(), "height": bounds.height()}, "mouse_parallax": self.mouse_parallax, "capabilities": ["span", "mouse_parallax_toggle"]}
             temporary = self.store.root / "runtime.tmp"
             temporary.write_text(json.dumps(status)); temporary.replace(self.store.root / "runtime.json")
